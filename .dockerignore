@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+.git
+data
+chroma_db
+eval/reports
+eval/datasets/generated
+**/__pycache__
+.pytest_cache
+.venv

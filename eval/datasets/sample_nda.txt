@@ -1,0 +1,29 @@
+MUTUAL NON-DISCLOSURE AGREEMENT (SAMPLE FOR TESTING ONLY)
+
+This Agreement is made between Alpha Corp ("Party A") and Beta Ltd ("Party B").
+
+1. Confidential Information. "Confidential Information" means any non-public business, technical or financial information disclosed by one party to the other, whether in writing or orally.
+
+2. Obligations. The receiving party shall keep the Confidential Information secret, shall use it only to evaluate the proposed business relationship, and shall not disclose it to any third party without prior written consent.
+
+3. Exclusions. Confidential Information does not include information that is publicly available, already known to the receiving party, or independently developed without use of the disclosing party's information.
+
+4. Term. This Agreement begins on the Effective Date and continues for two (2) years. The confidentiality obligations survive for three (3) years after termination or expiration.
+
+5. Termination. Either party may terminate this Agreement at any time by giving thirty (30) days written notice to the other party.
+
+6. Return of Materials. Upon request, the receiving party shall return or destroy all Confidential Information within ten (10) business days.
+
+7. Limitation of Liability. Neither party shall be liable for indirect or consequential damages. The total liability of each party under this Agreement shall not exceed fifty thousand US dollars (USD 50,000).
+
+8. Governing Law. This Agreement is governed by the laws of the State of California, USA. Disputes shall be resolved in the state courts located in San Francisco County, California.
+
+9. No License. Nothing in this Agreement grants either party any license to the other party's patents, trademarks or copyrights.
+
+10. Remedies. The parties agree that a breach of this Agreement may cause harm that money cannot repair, so the injured party may ask a court for an injunction in addition to other remedies.
+
+11. Assignment. Neither party may assign this Agreement to another company without the written consent of the other party.
+
+12. Notices. Notices must be sent in writing to the address of the other party shown at the top of this Agreement, by courier or registered mail.
+
+13. Entire Agreement. This Agreement is the entire agreement between the parties about its subject and replaces all earlier discussions. Changes must be made in writing and signed by both parties.

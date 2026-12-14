@@ -1,0 +1,154 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { FileText, KeyRound, LayoutGrid, Menu, Upload, X } from "lucide-react";
+import { checkHealth } from "../../services/contractService";
+import { Logo } from "../common/Logo";
+
+interface AppLayoutProps {
+  children: ReactNode;
+  title?: string;
+  actions?: ReactNode;
+  fullWidth?: boolean;
+}
+
+export function AppLayout({ children, title, actions, fullWidth = false }: AppLayoutProps) {
+  const location = useLocation();
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [backendStatus, setBackendStatus] = useState<"checking" | "online" | "offline">("checking");
+
+  useEffect(() => {
+    let active = true;
+    checkHealth()
+      .then(() => {
+        if (active) setBackendStatus("online");
+      })
+      .catch(() => {
+        if (active) setBackendStatus("offline");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const navItems = [
+    { to: "/dashboard", label: "Contracts", icon: LayoutGrid },
+    { to: "/upload", label: "Upload PDF", icon: Upload },
+    { to: "/signin", label: "Account", icon: KeyRound },
+  ];
+
+  return (
+    <div className="flex min-h-screen bg-surface text-ink">
+      {/* Desktop sidebar */}
+      <aside className="hidden w-56 shrink-0 flex-col justify-between border-r border-hairline bg-white lg:flex">
+        <div>
+          <div className="flex h-14 items-center border-b border-hairline px-5">
+            <Link to="/">
+              <Logo />
+            </Link>
+          </div>
+          <nav className="space-y-1 p-3">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = location.pathname === item.to;
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className={`flex items-center gap-2.5 rounded-[4px] px-3 py-2 text-sm transition-colors ${
+                    active
+                      ? "bg-surface font-medium text-ink"
+                      : "text-muted hover:bg-surface/60 hover:text-ink"
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  {item.label}
+                </Link>
+              );
+            })}
+            {location.pathname.startsWith("/contracts/") && (
+              <div className="mt-4 border-t border-hairline pt-4">
+                <div className="px-3 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted">
+                  Active Workspace
+                </div>
+                <div className="flex items-center gap-2 rounded-[4px] bg-surface px-3 py-2 text-xs font-medium text-ink">
+                  <FileText className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">Document View</span>
+                </div>
+              </div>
+            )}
+          </nav>
+        </div>
+
+        <div className="border-t border-hairline p-4">
+          <div className="flex items-center gap-2 text-xs text-muted">
+            <span
+              className={`h-2 w-2 rounded-[2px] ${
+                backendStatus === "online"
+                  ? "bg-[#166534]"
+                  : backendStatus === "offline"
+                  ? "bg-[#991B1B]"
+                  : "bg-muted"
+              }`}
+            />
+            <span>
+              Backend:{" "}
+              {backendStatus === "online"
+                ? "Connected"
+                : backendStatus === "offline"
+                ? "Unreachable"
+                : "Checking"}
+            </span>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main area */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-14 items-center justify-between border-b border-hairline bg-white px-4 sm:px-6">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen((v) => !v)}
+              className="rounded-[4px] border border-hairline p-1.5 text-ink lg:hidden"
+              aria-label="Toggle workspace navigation"
+            >
+              {mobileNavOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            </button>
+            <Link to="/" className="lg:hidden">
+              <Logo />
+            </Link>
+            {title && (
+              <h1 className="hidden text-sm font-medium text-ink sm:block">{title}</h1>
+            )}
+          </div>
+          <div className="flex items-center gap-2">{actions}</div>
+        </header>
+
+        {mobileNavOpen && (
+          <div className="border-b border-hairline bg-white px-4 py-3 lg:hidden">
+            <nav className="flex flex-col gap-1">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    onClick={() => setMobileNavOpen(false)}
+                    className="flex items-center gap-2.5 rounded-[4px] px-3 py-2 text-sm text-ink hover:bg-surface"
+                  >
+                    <Icon className="h-4 w-4" />
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </nav>
+          </div>
+        )}
+
+        <main className={fullWidth ? "flex-1" : "mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6"}>
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}
