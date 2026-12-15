@@ -31,9 +31,14 @@ function RiskFlagCard({
             <h4 className="text-sm font-medium text-ink">{flag.risk_name}</h4>
           </div>
           <p className="mt-1 text-xs text-muted">
-            Category: {formatClauseTitle(flag.clause_type)} · Source:{" "}
-            {flag.source === "llm" ? "Wording analysis" : "Deterministic rubric"}
+            Category: {formatClauseTitle(flag.clause_type)} ·{" "}
+            {flag.rationale_source === "llm" ? "LLM-written rationale" : "Rule rationale"}
           </p>
+          {flag.rule && (
+            <p className="mt-1 text-xs text-muted">
+              Triggered by rule: {flag.rule.replace(/_/g, " ")}
+            </p>
+          )}
         </div>
 
         {flag.page_number !== null && onSelectFlag && (

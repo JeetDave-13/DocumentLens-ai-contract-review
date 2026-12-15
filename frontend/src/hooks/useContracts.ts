@@ -20,6 +20,7 @@ export function useContracts() {
         stored.map(async (contract): Promise<DashboardContractItem> => {
           let reviewStatus: DashboardContractItem["review_status"] = "pending";
           let riskCount = 0;
+          const severityCounts = { high: 0, medium: 0, low: 0, info: 0 };
           let anyClauseFound: boolean | null = null;
 
           try {
@@ -27,6 +28,11 @@ export function useContracts() {
             if (report) {
               reviewStatus = "reviewed";
               riskCount = report.risk_flags.length;
+              for (const flag of report.risk_flags) {
+                if (flag.severity in severityCounts) {
+                  severityCounts[flag.severity as keyof typeof severityCounts] += 1;
+                }
+              }
               anyClauseFound = report.any_clause_found ?? report.clauses.some((clause) => clause.found);
             }
           } catch (reviewError) {
@@ -40,6 +46,7 @@ export function useContracts() {
             ...contract,
             review_status: reviewStatus,
             risk_count: riskCount,
+            review_severity_counts: severityCounts,
             review_any_clause_found: anyClauseFound,
           };
         })

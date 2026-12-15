@@ -1,7 +1,15 @@
 """Review graph tests with a fake LLM."""
+import pytest
+
 from app.graphs import review_graph
 from app.llm.adapter import LLMError
-from app.schemas.clauses import CLAUSE_DEFINITIONS, ClauseLLMOutput, ExtractedClause, RiskLLMOutput
+from app.schemas.clauses import (
+    CLAUSE_DEFINITIONS,
+    ClauseLLMOutput,
+    ExtractedClause,
+    RiskLLMOutput,
+    RiskRationaleOutput,
+)
 from app.services.risk_rubric import check_rules
 
 QUOTES = {
@@ -19,6 +27,8 @@ def fake_llm_factory(bad_first_for=None):
         calls["count"] += 1
         if schema is RiskLLMOutput:
             return RiskLLMOutput(concern_found=False, explanation="", quote="")
+        if schema is RiskRationaleOutput:
+            return RiskRationaleOutput(rationale="The rule identifies a clause detail for manual review.")
         text = messages[-1].content
         clause_type = text.split("Clause type: ")[1].split("\n")[0]
         quote = QUOTES.get(clause_type)
@@ -119,6 +129,35 @@ def test_rubric_long_non_compete_and_auto_renewal():
     assert not any(f.severity == "high" for f in short_nc)
     renewal = check_rules(make_clause("renewal_expiration", "The term will automatically renew each year."))
     assert renewal[0].severity == "medium"
+
+
+@pytest.mark.parametrize(
+    ("kind", "text", "rule"),
+    [
+        ("termination", "Customer may terminate this Agreement for convenience.", "one_sided_termination"),
+        ("payment_terms", "Invoices are payable within thirty days.", "no_late_payment_charge"),
+        ("renewal_expiration", "This Agreement automatically renews for one year.", "missing_renewal_notice"),
+        ("liability_cap", "Liability is uncapped under this Agreement.", "uncapped_liability"),
+        ("governing_law", "The laws of the Cayman Islands govern this Agreement.", "unusual_governing_law"),
+    ],
+)
+def test_found_clause_risk_rules_receive_fake_llm_rationales(monkeypatch, kind, text, rule):
+    clause = make_clause(kind, text)
+    flag = next(item for item in check_rules(clause) if item.rule == rule)
+    monkeypatch.setattr(
+        review_graph,
+        "ask_structured",
+        lambda messages, schema: RiskRationaleOutput(
+            rationale="This clause detail is flagged for manual review."
+        ),
+    )
+
+    explained = review_graph.write_rule_rationale(flag)
+
+    assert explained.rule == rule
+    assert explained.source == "rule"
+    assert explained.rationale_source == "llm"
+    assert explained.explanation == "This clause detail is flagged for manual review."
 
 
 def test_llm_risk_flag_needs_a_real_quote(monkeypatch):

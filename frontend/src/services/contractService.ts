@@ -4,6 +4,7 @@ import type {
   ContractInfo,
   DeleteResponse,
   QAHistoryResponse,
+  QAFeedbackCounts,
   ReviewReport,
 } from "../types/contract";
 import { ApiError, apiRequest, uploadWithProgress } from "./api";
@@ -21,6 +22,10 @@ export async function uploadContract(
   onProgress?: (percent: number) => void
 ): Promise<ContractInfo> {
   return uploadWithProgress<ContractInfo>("/contracts/upload", file, onProgress);
+}
+
+export async function createSampleContract(): Promise<ContractInfo> {
+  return apiRequest<ContractInfo>("/contracts/sample", { method: "POST" });
 }
 
 export async function getContractDetail(
@@ -48,6 +53,18 @@ export async function askQuestion(contractId: string, question: string): Promise
 
 export async function getQuestionHistory(contractId: string): Promise<QAHistoryResponse> {
   return apiRequest<QAHistoryResponse>(`/contracts/${encodeURIComponent(contractId)}/questions`);
+}
+
+export async function saveQuestionFeedback(
+  contractId: string,
+  runId: string,
+  vote: "up" | "down",
+  comment?: string
+): Promise<{ run_id: string; vote: "up" | "down"; comment: string | null; feedback_counts: QAFeedbackCounts }> {
+  return apiRequest(`/contracts/${encodeURIComponent(contractId)}/questions/${encodeURIComponent(runId)}/feedback`, {
+    method: "POST",
+    body: { vote, comment: comment || null },
+  });
 }
 
 export async function runReview(contractId: string): Promise<ReviewReport> {

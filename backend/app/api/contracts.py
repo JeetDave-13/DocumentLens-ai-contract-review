@@ -1,7 +1,9 @@
 """Endpoints: upload, read and delete contracts."""
+import logging
+
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 
-from app.core.config import settings
+from app.core.config import PROJECT_ROOT, settings
 from app.core.security import get_current_user
 from app.rag.loaders import PdfError
 from app.schemas.contract import ContractDetail, ContractId, ContractInfo, DeleteResponse
@@ -9,6 +11,7 @@ from app.services import contract_service
 from app.services.pdf_service import PdfTooLargeError
 
 router = APIRouter(prefix="/contracts", tags=["contracts"])
+logger = logging.getLogger("doclens.contracts.api")
 
 
 @router.get("", response_model=list[ContractInfo])
@@ -38,6 +41,24 @@ def upload_contract(
     except PdfError as error:
         raise HTTPException(status_code=400, detail=str(error))
     return info
+
+
+@router.post("/sample", response_model=ContractInfo, status_code=201)
+def create_sample_contract(current_user: dict = Depends(get_current_user)):
+    sample_path = PROJECT_ROOT / "eval" / "datasets" / "sample_nda.txt"
+    try:
+        data = sample_path.read_bytes()
+    except OSError as error:
+        logger.error("Could not read bundled sample contract (%s)", type(error).__name__)
+        raise HTTPException(status_code=500, detail="The bundled sample contract is unavailable") from error
+    try:
+        return contract_service.create_contract_from_file(
+            data,
+            "DocLens Sample NDA.txt",
+            current_user["id"],
+        )
+    except PdfError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
 
 
 @router.get("/{contract_id}", response_model=ContractDetail)

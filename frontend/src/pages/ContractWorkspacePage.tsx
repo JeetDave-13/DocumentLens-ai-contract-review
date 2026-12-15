@@ -18,11 +18,13 @@ import {
   getQuestionHistory,
   getReview,
   runReview,
+  saveQuestionFeedback,
 } from "../services/contractService";
 import type {
   Citation,
   ContractDetail,
   ExtractedClause,
+  QAFeedbackCounts,
   QAHistoryItem,
   ReviewReport,
   RiskFlag,
@@ -43,6 +45,7 @@ export function ContractWorkspacePage() {
   const [contractError, setContractError] = useState<Error | null>(null);
 
   const [history, setHistory] = useState<QAHistoryItem[]>([]);
+  const [feedbackCounts, setFeedbackCounts] = useState<QAFeedbackCounts>({ up: 0, down: 0, total: 0 });
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [asking, setAsking] = useState(false);
   const [askError, setAskError] = useState<Error | null>(null);
@@ -98,10 +101,16 @@ export function ContractWorkspacePage() {
     setLoadingHistory(true);
     getQuestionHistory(contractId)
       .then((res) => {
-        if (active) setHistory(res.items);
+        if (active) {
+          setHistory(res.items);
+          setFeedbackCounts(res.feedback_counts);
+        }
       })
       .catch(() => {
-        if (active) setHistory([]);
+        if (active) {
+          setHistory([]);
+          setFeedbackCounts({ up: 0, down: 0, total: 0 });
+        }
       })
       .finally(() => {
         if (active) setLoadingHistory(false);
@@ -135,6 +144,10 @@ export function ContractWorkspacePage() {
           attempts: res.attempts,
           reason: res.reason,
           token_usage: res.token_usage,
+          run_id: res.run_id,
+          retrieval_trace: res.retrieval_trace,
+          closest_clauses: res.closest_clauses,
+          run_timeline: res.run_timeline,
           created_at: new Date().toISOString(),
         };
         setHistory((prev) => [...prev, item]);
@@ -148,6 +161,18 @@ export function ContractWorkspacePage() {
     },
     [contractId]
   );
+
+  const handleFeedback = async (
+    runId: string,
+    vote: "up" | "down",
+    comment?: string
+  ) => {
+    const saved = await saveQuestionFeedback(contractId, runId, vote, comment);
+    setFeedbackCounts(saved.feedback_counts);
+    setHistory((previous) => previous.map((item) => item.run_id === runId
+      ? { ...item, feedback_vote: saved.vote, feedback_comment: saved.comment }
+      : item));
+  };
 
   const handleRunReview = async () => {
     setRunningReview(true);
@@ -248,6 +273,11 @@ export function ContractWorkspacePage() {
       </div>
       <h4 className="mt-2 text-xs font-medium text-ink">{flag.risk_name}</h4>
       <p className="mt-1 text-xs leading-relaxed text-muted">{flag.explanation}</p>
+      {flag.rule && (
+        <p className="mt-1 text-[11px] text-muted">
+          Triggered by rule: {flag.rule.replace(/_/g, " ")}
+        </p>
+      )}
     </div>
   );
 
@@ -472,7 +502,10 @@ export function ContractWorkspacePage() {
                 submitting={asking}
                 error={askError}
                 developerView={developerView}
+                clauses={review?.clauses ?? []}
+                feedbackCounts={feedbackCounts}
                 onAsk={handleAsk}
+                onFeedback={handleFeedback}
                 onSelectCitation={handleSelectCitation}
               />
             )}

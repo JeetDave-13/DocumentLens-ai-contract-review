@@ -7,6 +7,7 @@ Side paths: abstain (no evidence / cannot be grounded), retry_answer (loop, max 
 import logging
 import re
 import threading
+import time
 
 from langgraph.errors import GraphRecursionError
 from langgraph.graph import END, START, StateGraph
@@ -15,7 +16,7 @@ from app.core.config import settings
 from app.graphs.state import QAState
 from app.llm.adapter import LLMError, ask_structured, get_usage_tracking, start_usage_tracking
 from app.llm.prompts import ANSWER_PROMPT, GROUNDING_PROMPT, format_context
-from app.rag.evidence import find_evidence
+from app.rag.evidence import find_evidence, find_evidence_with_trace
 from app.rag.quotes import quote_in_text
 from app.schemas.contract import CONTRACT_ID_PATTERN
 from app.schemas.question import AnswerOutput, GroundingOutput
@@ -32,6 +33,30 @@ NOT_FOUND_TEXT = "Not found in the document."
 # ---------------------------------------------------------------- helpers
 def error_update(code: str, message: str) -> dict:
     return {"status": "error", "error_code": code, "error": message}
+
+
+def _closest_clauses(contract_id: str, retrieval_trace: dict) -> list[dict]:
+    report = metadata_store.get_review(contract_id)
+    if not report:
+        return []
+
+    scores = {
+        item["chunk_id"]: item["rerank_score"]
+        for item in retrieval_trace.get("reranked_top5", [])
+    }
+    matches = []
+    for clause in report.get("clauses", []):
+        chunk_id = clause.get("evidence_chunk_id")
+        if not clause.get("found") or chunk_id not in scores:
+            continue
+        matches.append({
+            "clause_type": clause["clause_type"],
+            "chunk_id": chunk_id,
+            "page_number": clause["page_number"],
+            "score": scores[chunk_id],
+            "quote": clause["clause_text"][:500],
+        })
+    return sorted(matches, key=lambda item: item["score"], reverse=True)[:2]
 
 
 def verify_citations(raw_citations: list[dict], chunks: list[dict]) -> list[dict]:
@@ -87,7 +112,9 @@ def route_query(state: QAState) -> dict:
 def retrieve_evidence(state: QAState) -> dict:
     contract_id = state["contract_id"]
     try:
-        chunks = find_evidence(state["question"], contract_id, top_k=state["top_k"])
+        chunks, retrieval_trace = find_evidence_with_trace(
+            state["question"], contract_id, top_k=state["top_k"]
+        )
 
         tool_chunks = []
         if state.get("page_number"):
@@ -124,13 +151,31 @@ def retrieve_evidence(state: QAState) -> dict:
             item = dict(chunk)
             item["from_tool"] = True
             merged.append(item)
-    return {"retrieved_chunks": merged[: settings.max_evidence_chunks]}
+    return {
+        "retrieved_chunks": merged[: settings.max_evidence_chunks],
+        "retrieval_trace": retrieval_trace,
+        "closest_clauses": _closest_clauses(contract_id, retrieval_trace),
+    }
 
 
 def check_evidence(state: QAState) -> dict:
     strong = [c for c in state["retrieved_chunks"] if c.get("passes_threshold") or c.get("from_tool")]
     # Weak chunks are dropped: the LLM only sees chunks that count as evidence
-    return {"retrieved_chunks": strong, "has_evidence": len(strong) > 0}
+    trace = dict(state.get("retrieval_trace", {}))
+    gate = dict(trace.get("evidence_gate", {}))
+    accepted_ids = {chunk["chunk_id"] for chunk in strong}
+    gate["accepted_chunk_ids"] = sorted(accepted_ids)
+    gate["rejected_chunk_ids"] = sorted(
+        chunk["chunk_id"] for chunk in state["retrieved_chunks"]
+        if chunk["chunk_id"] not in accepted_ids
+    )
+    gate["passed"] = bool(strong)
+    trace["evidence_gate"] = gate
+    return {
+        "retrieved_chunks": strong,
+        "has_evidence": len(strong) > 0,
+        "retrieval_trace": trace,
+    }
 
 
 def generate_answer(state: QAState) -> dict:
@@ -203,6 +248,53 @@ def finalize(state: QAState) -> dict:
     return {"status": "answered"}
 
 
+def _tracked_node(label: str, node):
+    def tracked(state: QAState) -> dict:
+        before = get_usage_tracking()
+        started = time.perf_counter()
+        update = node(state)
+        elapsed_ms = round((time.perf_counter() - started) * 1000, 2)
+        after = get_usage_tracking()
+        timeline = list(state.get("run_timeline", []))
+        trace = update.get("retrieval_trace", state.get("retrieval_trace", {}))
+        stage_timings = trace.get("timings_ms", {}) if label == "Retrieve" else {}
+        stage_labels = {
+            "bm25": "BM25 retrieve",
+            "vector": "Vector retrieve",
+            "fusion": "RRF fusion",
+            "rerank": "Cross-encoder rerank",
+        }
+        measured_stages = 0.0
+        for stage, stage_label in stage_labels.items():
+            if stage in stage_timings:
+                latency = stage_timings[stage]
+                measured_stages += latency
+                timeline.append({
+                    "node": stage_label,
+                    "latency_ms": latency,
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                    "total_tokens": 0,
+                    "llm_calls": 0,
+                })
+        timeline_label = label
+        if label == "Retrieve":
+            timeline_label = "Evidence/tool merge"
+            elapsed_ms = round(max(0.0, elapsed_ms - measured_stages), 2)
+        timeline.append({
+            "node": timeline_label,
+            "latency_ms": elapsed_ms,
+            "input_tokens": max(0, after["input_tokens"] - before["input_tokens"]),
+            "output_tokens": max(0, after["output_tokens"] - before["output_tokens"]),
+            "total_tokens": max(0, after["total_tokens"] - before["total_tokens"]),
+            "llm_calls": max(0, after["llm_calls"] - before["llm_calls"]),
+            "attempt": update.get("attempts", state.get("attempts", 0)) or None,
+        })
+        return {**update, "run_timeline": timeline}
+
+    return tracked
+
+
 # ---------------------------------------------------------------- routing functions
 def after_validate(state: QAState) -> str:
     return "finalize" if state.get("status") == "error" else "route_query"
@@ -235,15 +327,15 @@ def after_grounding(state: QAState) -> str:
 # ---------------------------------------------------------------- build the graph
 def build_qa_graph():
     graph = StateGraph(QAState)
-    graph.add_node("validate_input", validate_input)
-    graph.add_node("route_query", route_query)
-    graph.add_node("retrieve_evidence", retrieve_evidence)
-    graph.add_node("check_evidence", check_evidence)
-    graph.add_node("generate_answer", generate_answer)
-    graph.add_node("grounding_check", grounding_check)
-    graph.add_node("retry_answer", retry_answer)
-    graph.add_node("abstain", abstain)
-    graph.add_node("finalize", finalize)
+    graph.add_node("validate_input", _tracked_node("Validate", validate_input))
+    graph.add_node("route_query", _tracked_node("Route", route_query))
+    graph.add_node("retrieve_evidence", _tracked_node("Retrieve", retrieve_evidence))
+    graph.add_node("check_evidence", _tracked_node("Evidence gate", check_evidence))
+    graph.add_node("generate_answer", _tracked_node("Generate", generate_answer))
+    graph.add_node("grounding_check", _tracked_node("Grounding check", grounding_check))
+    graph.add_node("retry_answer", _tracked_node("Retry", retry_answer))
+    graph.add_node("abstain", _tracked_node("Abstain", abstain))
+    graph.add_node("finalize", _tracked_node("Finalize", finalize))
 
     graph.add_edge(START, "validate_input")
     graph.add_conditional_edges("validate_input", after_validate, ["route_query", "finalize"])
@@ -270,7 +362,13 @@ def run_qa(question: str, contract_id: str) -> dict:
             _compiled_graph = build_qa_graph()
 
     start_usage_tracking()
-    start_state = {"question": question, "contract_id": contract_id, "attempts": 0, "status": "running"}
+    start_state = {
+        "question": question,
+        "contract_id": contract_id,
+        "attempts": 0,
+        "status": "running",
+        "run_timeline": [],
+    }
     try:
         # recursion_limit is a hard stop: the graph can never loop forever
         result = _compiled_graph.invoke(start_state, config={"recursion_limit": settings.recursion_limit})

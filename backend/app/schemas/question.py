@@ -1,4 +1,6 @@
 """Shapes for the question-answering endpoint and for the LLM's structured output."""
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from app.core.config import settings
@@ -33,9 +35,11 @@ class AskResponse(BaseModel):
     attempts: int
     reason: str = ""
     token_usage: TokenUsage = Field(default_factory=TokenUsage)
+    run_id: str | None = None
+    retrieval_trace: dict = Field(default_factory=dict)
+    closest_clauses: list[dict] = Field(default_factory=list)
+    run_timeline: list[dict] = Field(default_factory=list)
     disclaimer: str = DISCLAIMER
-
-
 
 
 class QAHistoryItem(BaseModel):
@@ -47,6 +51,12 @@ class QAHistoryItem(BaseModel):
     attempts: int
     reason: str = ""
     token_usage: TokenUsage = Field(default_factory=TokenUsage)
+    run_id: str | None = None
+    retrieval_trace: dict = Field(default_factory=dict)
+    closest_clauses: list[dict] = Field(default_factory=list)
+    run_timeline: list[dict] = Field(default_factory=list)
+    feedback_vote: Literal["up", "down"] | None = None
+    feedback_comment: str | None = None
     created_at: str
 
 
@@ -54,6 +64,19 @@ class QAHistoryResponse(BaseModel):
     contract_id: str
     total: int
     items: list[QAHistoryItem]
+    feedback_counts: dict[str, int] = Field(default_factory=dict)
+
+
+class QAFeedbackRequest(BaseModel):
+    vote: Literal["up", "down"]
+    comment: str | None = Field(default=None, max_length=1000)
+
+
+class QAFeedbackResponse(BaseModel):
+    run_id: str
+    vote: Literal["up", "down"]
+    comment: str | None = None
+    feedback_counts: dict[str, int]
 
 
 # ---- Shapes the LLM must fill in (no value limits, so every provider accepts them) ----

@@ -23,6 +23,9 @@ class QAState(TypedDict, total=False):
     raw_citations: list[dict]
     feedback: str
     reason: str
+    retrieval_trace: dict
+    closest_clauses: list[dict]
+    run_timeline: list[dict]
 
 
 class ReviewState(TypedDict, total=False):

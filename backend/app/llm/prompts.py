@@ -63,6 +63,19 @@ RISK_PROMPT = ChatPromptTemplate.from_messages([
      "Clause type: {clause_type}\n\n<evidence>\n{clause_text}\n</evidence>"),
 ])
 
+RISK_RATIONALE_PROMPT = ChatPromptTemplate.from_messages([
+    ("system",
+     "Explain a deterministic contract-review rule in one plain-language sentence. "
+     "This is decision support, not legal advice.\n"
+     + DATA_WARNING + "\n"
+     "Do not add facts, implications, or legal conclusions beyond the rule and quoted clause. "
+     "Do not say the clause is invalid. Explain only why the configured rule asks for manual review."),
+    ("human",
+     "Clause type: {clause_type}\nRule: {rule_name}\n"
+     "Rule description: {rule_description}\n\n"
+     "<evidence>\n{clause_text}\n</evidence>"),
+])
+
 
 def format_context(chunks: list[dict]) -> str:
     """Write chunks in a fixed format the model can cite from."""

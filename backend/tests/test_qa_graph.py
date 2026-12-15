@@ -49,6 +49,24 @@ def test_grounded_answer_has_verified_citation_and_page(monkeypatch, contract_id
     assert state["attempts"] == 1
     assert state["citations"][0]["chunk_id"] == chunk_id
     assert state["citations"][0]["page_number"] == 1
+    assert state["retrieval_trace"]["bm25"]
+    assert state["retrieval_trace"]["vector"]
+    assert state["retrieval_trace"]["fused"]
+    assert state["retrieval_trace"]["reranked_top5"]
+    assert state["retrieval_trace"]["evidence_gate"]["passed"] is True
+    timeline_nodes = {entry["node"] for entry in state["run_timeline"]}
+    assert {
+        "Validate",
+        "Route",
+        "BM25 retrieve",
+        "Vector retrieve",
+        "RRF fusion",
+        "Cross-encoder rerank",
+        "Evidence gate",
+        "Generate",
+        "Grounding check",
+        "Finalize",
+    } <= timeline_nodes
     assert fake.calls == 2
 
 
@@ -61,6 +79,9 @@ def test_abstains_without_calling_llm_when_no_evidence(monkeypatch, contract_id)
     assert state["status"] == "abstained"
     assert state["answer"] == "Not found in the document."
     assert state["citations"] == []
+    gate = state["retrieval_trace"]["evidence_gate"]
+    assert gate["passed"] is False
+    assert gate["best_score"] < gate["threshold"]
     assert fake.calls == 0  # the LLM was never asked, so it could not invent anything
 
 
@@ -193,4 +214,31 @@ def test_qa_history_is_saved_and_returned(monkeypatch, contract_id):
     assert data["total"] == 1
     assert data["items"][0]["question"] == "governing law Delaware"
     assert data["items"][0]["status"] == "answered"
+    assert data["items"][0]["run_id"] == asked.json()["run_id"]
+    assert data["items"][0]["retrieval_trace"]["evidence_gate"]["passed"] is True
     assert client.get("/contracts/" + "b" * 32 + "/questions").status_code == 404
+
+
+def test_qa_feedback_is_saved_and_counts_are_returned(monkeypatch, contract_id):
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    client = TestClient(app)
+    chunk_id = find_governing_chunk_id(contract_id)
+    monkeypatch.setattr(qa_graph, "ask_structured", FakeLLM([answer_with(chunk_id), grounded(True)]))
+    asked = client.post(
+        f"/contracts/{contract_id}/ask",
+        json={"question": "governing law Delaware"},
+    )
+    run_id = asked.json()["run_id"]
+    saved = client.post(
+        f"/contracts/{contract_id}/questions/{run_id}/feedback",
+        json={"vote": "down", "comment": "Citation did not answer my wording."},
+    )
+    assert saved.status_code == 200
+    assert saved.json()["feedback_counts"] == {"up": 0, "down": 1, "total": 1}
+
+    history = client.get(f"/contracts/{contract_id}/questions").json()
+    assert history["items"][0]["feedback_vote"] == "down"
+    assert history["items"][0]["feedback_comment"] == "Citation did not answer my wording."
+    assert history["feedback_counts"]["total"] == 1

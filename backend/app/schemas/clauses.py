@@ -45,6 +45,8 @@ class RiskFlag(BaseModel):
     page_number: int | None = None
     evidence_quote: str = ""
     source: str  # "rule" (fixed rubric) or "llm" (interpretation)
+    rule: str | None = None
+    rationale_source: str = "rule"
 
 
 class ReviewReport(BaseModel):
@@ -70,3 +72,7 @@ class RiskLLMOutput(BaseModel):
     concern_found: bool = Field(description="True only if the clause text itself shows a possible risk")
     explanation: str = Field(description="One or two sentences describing the concern. Empty if none")
     quote: str = Field(description="Words copied exactly from the clause that show the concern. Empty if none")
+
+
+class RiskRationaleOutput(BaseModel):
+    rationale: str = Field(description="One plain-language sentence explaining the triggered rule")

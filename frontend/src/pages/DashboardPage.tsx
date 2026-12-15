@@ -1,16 +1,20 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { ArrowUpRight, FileText, Loader2, RefreshCw, Trash2, Upload } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { ArrowUpRight, FileText, Loader2, Play, RefreshCw, Trash2, Upload } from "lucide-react";
 import { DisclaimerBanner } from "../components/common/DisclaimerBanner";
 import { StatusToast } from "../components/common/StatusToast";
 import { AppLayout } from "../components/layout/AppLayout";
 import { useContracts } from "../hooks/useContracts";
 import { formatCount, formatDate, formatPageChunkCounts } from "../utils/format";
 import { StatusText } from "../components/common/StatusText";
+import { createSampleContract } from "../services/contractService";
 
 export function DashboardPage() {
   const { contracts, loading, error, authError, refresh, remove } = useContracts();
+  const navigate = useNavigate();
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [creatingSample, setCreatingSample] = useState(false);
+  const [sampleError, setSampleError] = useState<Error | null>(null);
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState<"newest" | "oldest" | "name-asc" | "name-desc">("newest");
 
@@ -37,6 +41,19 @@ export function DashboardPage() {
     }
   };
 
+  const handleTrySample = async () => {
+    setCreatingSample(true);
+    setSampleError(null);
+    try {
+      const contract = await createSampleContract();
+      navigate(`/contracts/${contract.contract_id}`);
+    } catch (cause) {
+      setSampleError(cause instanceof Error ? cause : new Error("Could not load the bundled sample contract."));
+    } finally {
+      setCreatingSample(false);
+    }
+  };
+
   return (
     <AppLayout
       title="Contracts"
@@ -45,6 +62,15 @@ export function DashboardPage() {
           <button type="button" onClick={refresh} className="btn-secondary px-3 py-2 text-xs">
             <RefreshCw className="h-3.5 w-3.5" />
             Refresh
+          </button>
+          <button
+            type="button"
+            onClick={handleTrySample}
+            disabled={creatingSample}
+            className="btn-secondary px-3 py-2 text-xs"
+          >
+            {creatingSample ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
+            Try sample contract
           </button>
           <Link to="/upload" className="btn-primary px-3.5 py-2 text-xs">
             <Upload className="h-3.5 w-3.5" />
@@ -75,6 +101,14 @@ export function DashboardPage() {
             ) : undefined}
           />
         )}
+        {sampleError && (
+          <StatusToast
+            error={sampleError}
+            title="Could not load sample contract"
+            onRetry={handleTrySample}
+            retryLabel="Retry"
+          />
+        )}
 
         {loading ? (
           <div className="space-y-3" role="status" aria-label="Loading contracts" aria-busy="true">
@@ -95,10 +129,16 @@ export function DashboardPage() {
               Upload a PDF contract or NDA to extract text, index clauses for hybrid retrieval, run a rubric review, and ask evidence-grounded questions.
             </p>
             <div className="mt-6">
-              <Link to="/upload" className="btn-primary">
-                <Upload className="h-4 w-4" />
-                Upload PDF contract
-              </Link>
+              <div className="flex flex-wrap justify-center gap-2">
+                <Link to="/upload" className="btn-primary">
+                  <Upload className="h-4 w-4" />
+                  Upload PDF contract
+                </Link>
+                <button type="button" onClick={handleTrySample} disabled={creatingSample} className="btn-secondary">
+                  {creatingSample ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
+                  Try sample contract
+                </button>
+              </div>
             </div>
           </div>
         ) : (
@@ -187,7 +227,7 @@ export function DashboardPage() {
                                     ? contract.review_any_clause_found
                                       ? "The review found at least one clause and no configured risk rules matched."
                                       : "No clauses were found, so the document could not be assessed."
-                                    : `The saved review contains ${formatCount(contract.risk_count, "flag")}. Open the report to inspect the findings.`}
+                                    : `Severity counts: ${formatCount(contract.review_severity_counts.high, "high")} · ${formatCount(contract.review_severity_counts.medium, "medium")} · ${formatCount(contract.review_severity_counts.low, "low")} · ${formatCount(contract.review_severity_counts.info, "info")}. Open the report to inspect the findings.`}
                                 >
                                   {contract.risk_count === 0
                                     ? contract.review_any_clause_found

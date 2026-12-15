@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from app.api import auth, contracts, qa, review
+from app.api import auth, contracts, evals, qa, review
 from app.core.config import settings
 
 logging.basicConfig(level=settings.log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -53,3 +53,4 @@ app.include_router(contracts.router)
 app.include_router(qa.router)
 app.include_router(review.router)
 app.include_router(auth.router)
+app.include_router(evals.router)

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Loader2, Play } from "lucide-react";
+import { ArrowLeft, Download, Loader2, Play } from "lucide-react";
 import { ClauseExplorer } from "../components/clauses/ClauseExplorer";
 import { AppLayout } from "../components/layout/AppLayout";
 import { StatusToast } from "../components/common/StatusToast";
@@ -8,6 +8,7 @@ import { RiskReviewPanel } from "../components/review/RiskReviewPanel";
 import { getContractDetail, getReview, runReview } from "../services/contractService";
 import type { ContractDetail, ExtractedClause, ReviewReport, RiskFlag } from "../types/contract";
 import { formatDateTime, getClauseAssessmentStatus } from "../utils/format";
+import { downloadReviewMarkdown } from "../utils/reviewExport";
 
 export function ReviewPage() {
   const { contractId = "" } = useParams<{ contractId: string }>();
@@ -76,6 +77,16 @@ export function ReviewPage() {
       title="Contract Review Report"
       actions={
         <div className="flex items-center gap-2">
+          {report && (
+            <button
+              type="button"
+              onClick={() => downloadReviewMarkdown(report, contract?.filename || report.contract_id)}
+              className="btn-secondary px-3 py-1.5 text-xs"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Export Markdown
+            </button>
+          )}
           <Link to={`/contracts/${contractId}`} className="btn-secondary px-3 py-1.5 text-xs">
             <ArrowLeft className="h-3.5 w-3.5" />
             Workspace

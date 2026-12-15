@@ -49,7 +49,57 @@ export interface AskResponse {
   attempts: number;
   reason: string;
   token_usage: TokenUsage;
+  run_id: string;
+  retrieval_trace: RetrievalTrace;
+  closest_clauses: ClosestClause[];
+  run_timeline: QARunTimelineEntry[];
   disclaimer: string;
+}
+
+export interface TracePassage {
+  chunk_id: string;
+  page_number: number;
+  text: string;
+  score?: number | null;
+  rrf_score?: number | null;
+  rerank_score?: number | null;
+  passes_threshold?: boolean;
+}
+
+export interface RetrievalTrace {
+  bm25: TracePassage[];
+  vector: TracePassage[];
+  fused: TracePassage[];
+  reranked_top5: TracePassage[];
+  timings_ms: Record<string, number>;
+  evidence_gate: {
+    threshold: number;
+    best_score: number;
+    passed: boolean;
+    accepted_chunk_ids: string[];
+    rejected_chunk_ids: string[];
+  };
+}
+
+export interface ClosestClause extends Citation {
+  clause_type: string;
+  score: number;
+}
+
+export interface QARunTimelineEntry {
+  node: string;
+  latency_ms: number;
+  input_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+  llm_calls: number;
+  attempt?: number | null;
+}
+
+export interface QAFeedbackCounts {
+  up: number;
+  down: number;
+  total: number;
 }
 
 export interface QAHistoryItem {
@@ -61,6 +111,12 @@ export interface QAHistoryItem {
   attempts: number;
   reason: string;
   token_usage: TokenUsage;
+  run_id?: string | null;
+  retrieval_trace?: RetrievalTrace;
+  closest_clauses?: ClosestClause[];
+  run_timeline?: QARunTimelineEntry[];
+  feedback_vote?: "up" | "down" | null;
+  feedback_comment?: string | null;
   created_at: string;
 }
 
@@ -68,6 +124,7 @@ export interface QAHistoryResponse {
   contract_id: string;
   total: number;
   items: QAHistoryItem[];
+  feedback_counts: QAFeedbackCounts;
 }
 
 export interface ExtractedClause {
@@ -89,6 +146,8 @@ export interface RiskFlag {
   page_number: number | null;
   evidence_quote: string;
   source: "rule" | "llm" | string;
+  rule?: string | null;
+  rationale_source?: "rule" | "llm" | string;
 }
 
 export interface ReviewReport {
@@ -107,5 +166,6 @@ export type ClauseAssessmentStatus = "found" | "not_found" | "not_assessed";
 export interface DashboardContractItem extends ContractInfo {
   review_status: "reviewed" | "pending" | "unavailable";
   risk_count: number;
+  review_severity_counts: Record<"high" | "medium" | "low" | "info", number>;
   review_any_clause_found: boolean | null;
 }

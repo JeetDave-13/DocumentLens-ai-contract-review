@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { FileText, KeyRound, LayoutGrid, Menu, Upload, X } from "lucide-react";
+import { BarChart3, FileText, KeyRound, LayoutGrid, Menu, Upload, X } from "lucide-react";
 import { checkHealth } from "../../services/contractService";
 import { Logo } from "../common/Logo";
 import { StatusToast } from "../common/StatusToast";
@@ -38,6 +38,7 @@ export function AppLayout({ children, title, actions, fullWidth = false }: AppLa
   const navItems = [
     { to: "/dashboard", label: "Contracts", icon: LayoutGrid },
     { to: "/upload", label: "Upload PDF", icon: Upload },
+    { to: "/evaluations", label: "Evaluations", icon: BarChart3 },
     { to: "/signin", label: "Account", icon: KeyRound },
   ];
 

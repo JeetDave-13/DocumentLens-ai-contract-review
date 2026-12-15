@@ -19,10 +19,11 @@ from pydantic import ValidationError
 from app.core.config import settings
 from app.graphs.state import ReviewState
 from app.llm.adapter import LLMError, ask_structured, get_usage_tracking, start_usage_tracking
-from app.llm.prompts import CLAUSE_PROMPT, RISK_PROMPT, format_context
+from app.llm.prompts import CLAUSE_PROMPT, RISK_PROMPT, RISK_RATIONALE_PROMPT, format_context
 from app.rag.quotes import quote_in_text
 from app.schemas.clauses import (CLAUSE_DEFINITIONS, ClauseLLMOutput, ExtractedClause,
                                  ReviewReport, RiskFlag, RiskLLMOutput)
+from app.schemas.clauses import RiskRationaleOutput
 from app.services.risk_rubric import check_rules, sort_flags
 from app.storage.metadata_store import metadata_store
 from app.tools.clause_lookup import clause_lookup_tool
@@ -174,7 +175,23 @@ def interpret_with_llm(clause: ExtractedClause) -> RiskFlag | None:
         page_number=clause.page_number,
         evidence_quote=result.quote.strip(),
         source="llm",
+        rationale_source="llm",
     )
+
+
+def write_rule_rationale(flag: RiskFlag) -> RiskFlag:
+    """Ask the LLM for a one-sentence rationale without letting it select the rule."""
+    messages = RISK_RATIONALE_PROMPT.format_messages(
+        clause_type=flag.clause_type,
+        rule_name=flag.rule,
+        rule_description=flag.explanation,
+        clause_text=flag.evidence_quote,
+    )
+    result = ask_structured(messages, RiskRationaleOutput)
+    rationale = result.rationale.strip()
+    if not rationale:
+        raise LLMError("The model returned an empty risk rationale")
+    return flag.model_copy(update={"explanation": rationale, "rationale_source": "llm"})
 
 
 def score_risks(state: ReviewState) -> dict:
@@ -182,7 +199,18 @@ def score_risks(state: ReviewState) -> dict:
     warnings: list[str] = []
     for clause_data in state["clauses"]:
         clause = ExtractedClause(**clause_data)
-        flags.extend(check_rules(clause))
+        clause_flags = check_rules(clause)
+        if clause.found:
+            for index, flag in enumerate(clause_flags):
+                if flag.rule == "missing_clause":
+                    continue
+                try:
+                    clause_flags[index] = write_rule_rationale(flag)
+                except LLMError:
+                    warnings.append(
+                        f"{clause.clause_type}: rationale unavailable for rule {flag.rule}"
+                    )
+        flags.extend(clause_flags)
         if clause.note.startswith("Extraction"):
             warnings.append(f"{clause.clause_type}: {clause.note}")
         if clause.found and clause.clause_type in LLM_RISK_TYPES:
