@@ -45,10 +45,7 @@ export function SignInPage() {
         </div>
 
         <div className="mx-auto w-full max-w-sm py-12">
-          <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-hairline bg-surface px-3 py-1.5 text-xs font-medium text-muted">
-            <span className="h-1.5 w-1.5 rounded-full bg-lime" />
-            Private contract workspace
-          </div>
+          <p className="mb-7 text-xs text-muted">Private contract workspace</p>
           <h1 className="font-serif text-4xl text-ink">
             {isSignup ? "Create your account" : "Welcome back"}
           </h1>
@@ -157,7 +154,7 @@ export function SignInPage() {
             {error && (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-[4px] border border-[#FECACA] bg-[#FEF2F2] p-3 text-sm text-[#991B1B]"
+                className="flex items-start gap-2 p-1 text-sm text-muted"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{error}</span>

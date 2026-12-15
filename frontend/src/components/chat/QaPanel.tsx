@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { AlertCircle, ArrowUp, BookOpen, Loader2, ShieldAlert } from "lucide-react";
 import type { Citation, QAHistoryItem } from "../../types/contract";
 import { formatDateTime } from "../../utils/format";
+import { StatusText } from "../common/StatusText";
 
 interface QaPanelProps {
   history: QAHistoryItem[];
@@ -64,7 +65,7 @@ export function QaPanel({
           </div>
         ) : (
           history.map((item, index) => (
-            <div key={`${item.created_at}-${index}`} className="space-y-3 border-b border-hairline pb-5 last:border-b-0">
+            <div key={`${item.created_at}-${index}`} className="space-y-3 rounded-sm border-b border-hairline pb-5 transition-colors duration-150 hover:bg-surface/50 last:border-b-0">
               <div className="flex items-start justify-between gap-2">
                 <p className="text-sm font-medium text-ink">{item.question}</p>
                 <span className="shrink-0 text-[11px] text-muted">
@@ -74,15 +75,20 @@ export function QaPanel({
 
               {/* 1. Answer / Abstention */}
               {item.status === "abstained" ? (
-                <div className="rounded-[4px] border border-[#FDE68A] bg-[#FFFBEB] p-3">
-                  <div className="flex items-center gap-1.5 text-xs font-medium text-[#92400E]">
+                <div className="space-y-2 py-1 text-sm text-ink">
+                  <div className="flex items-center gap-1.5">
                     <ShieldAlert className="h-3.5 w-3.5" />
-                    Abstained (insufficient evidence)
+                    <StatusText
+                      className="text-sm"
+                      reason={item.reason || "The evidence gate did not find a sufficiently relevant passage."}
+                    >
+                      Abstained (insufficient evidence)
+                    </StatusText>
                   </div>
-                  <p className="mt-1 text-sm text-ink">{item.answer}</p>
+                  <p>{item.answer}</p>
                   {item.reason && (
-                    <div className="mt-2 border-t border-[#FDE68A] pt-2 text-xs text-[#92400E]">
-                      <span className="font-medium">Limitations: </span>
+                    <div className="text-xs text-muted">
+                      <span className="font-medium">Reason: </span>
                       {item.reason}
                     </div>
                   )}
@@ -125,8 +131,16 @@ export function QaPanel({
                   {/* 4. Limitations / grounding metadata */}
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
                     <span>
-                      Grounding check: {item.grounded ? "Passed" : "Unverified"} · Attempts:{" "}
-                      {item.attempts}
+                      Grounding check:{" "}
+                      <StatusText
+                        className="text-[11px]"
+                        reason={item.grounded
+                          ? "The answer passed the grounding check."
+                          : "The answer was not confirmed by the grounding check."}
+                      >
+                        {item.grounded ? "Passed" : "Unverified"}
+                      </StatusText>
+                      {" · Attempts: "}{item.attempts}
                     </span>
                     {item.token_usage?.total_tokens > 0 && (
                       <span>{item.token_usage.total_tokens} tokens</span>
@@ -139,7 +153,7 @@ export function QaPanel({
         )}
 
         {error && (
-          <div className="flex items-start gap-2 rounded-[4px] border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#991B1B]">
+          <div className="flex items-start gap-2 p-1 text-xs text-muted" role="alert">
             <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>{error}</span>
           </div>
@@ -149,7 +163,7 @@ export function QaPanel({
       {/* Input form */}
       <form onSubmit={handleSubmit} className="border-t border-hairline p-3">
         {validationError && (
-          <p className="mb-1.5 text-xs text-[#991B1B]">{validationError}</p>
+          <p className="mb-1.5 text-xs text-muted" role="alert">{validationError}</p>
         )}
         <div className="flex items-end gap-2 rounded-[4px] border border-hairline bg-surface p-2 focus-within:border-ink">
           <textarea

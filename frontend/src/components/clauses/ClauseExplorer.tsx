@@ -1,7 +1,7 @@
 import { ArrowUpRight } from "lucide-react";
 import type { ExtractedClause } from "../../types/contract";
 import { formatClauseTitle, getClauseAssessmentStatus } from "../../utils/format";
-import { ClauseStatusBadge } from "../common/StatusBadge";
+import { ClauseStatusText } from "../common/StatusText";
 
 interface ClauseExplorerProps {
   clauses: ExtractedClause[];
@@ -34,7 +34,7 @@ export function ClauseExplorer({ clauses, onSelectClause }: ClauseExplorerProps)
             {clauses.map((clause) => {
               const status = getClauseAssessmentStatus(clause);
               return (
-                <tr key={clause.clause_type} className="align-top hover:bg-surface/50">
+                <tr key={clause.clause_type} className="align-top transition-colors duration-150 hover:bg-surface/50">
                   <td className="px-4 py-3.5">
                     <div className="font-medium text-ink">
                       {formatClauseTitle(clause.clause_type)}
@@ -44,7 +44,12 @@ export function ClauseExplorer({ clauses, onSelectClause }: ClauseExplorerProps)
                     </div>
                   </td>
                   <td className="px-4 py-3.5">
-                    <ClauseStatusBadge status={status} />
+                    <ClauseStatusText
+                      status={status}
+                      reason={clause.note || (clause.found
+                        ? "Evidence was extracted from the contract."
+                        : "No matching evidence was returned for this clause.")}
+                    />
                   </td>
                   <td className="px-4 py-3.5 text-xs text-muted">
                     {clause.page_number !== null ? `Page ${clause.page_number}` : "N/A"}

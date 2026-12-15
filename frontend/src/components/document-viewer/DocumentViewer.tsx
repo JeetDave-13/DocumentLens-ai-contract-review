@@ -16,40 +16,50 @@ interface DocumentViewerProps {
   onClearHighlight: () => void;
 }
 
+function normalizeWithOffsets(value: string) {
+  let normalized = "";
+  const offsets: number[] = [];
+  let previousWasSpace = true;
+
+  for (let index = 0; index < value.length; index += 1) {
+    const character = value[index];
+    if (/\s/.test(character)) {
+      if (!previousWasSpace) {
+        normalized += " ";
+        offsets.push(index);
+      }
+      previousWasSpace = true;
+      continue;
+    }
+    normalized += character.toLowerCase();
+    offsets.push(index);
+    previousWasSpace = false;
+  }
+
+  if (normalized.endsWith(" ")) {
+    normalized = normalized.slice(0, -1);
+    offsets.pop();
+  }
+  return { normalized, offsets };
+}
+
 function renderHighlightedText(text: string, quote: string | null) {
   if (!quote || quote.trim().length < 6) {
     return text;
   }
-  const cleanQuote = quote.trim();
-  const lowerText = text.toLowerCase();
-  const lowerQuote = cleanQuote.toLowerCase();
-  const directIdx = lowerText.indexOf(lowerQuote);
-
-  if (directIdx !== -1) {
-    const before = text.slice(0, directIdx);
-    const match = text.slice(directIdx, directIdx + cleanQuote.length);
-    const after = text.slice(directIdx + cleanQuote.length);
+  const source = normalizeWithOffsets(text);
+  const target = normalizeWithOffsets(quote.trim()).normalized;
+  const matchIndex = source.normalized.indexOf(target);
+  if (matchIndex !== -1) {
+    const start = source.offsets[matchIndex];
+    const end = source.offsets[matchIndex + target.length - 1] + 1;
     return (
       <>
-        {before}
-        <mark className="rounded-[2px] bg-lime/50 px-0.5 text-ink">{match}</mark>
-        {after}
-      </>
-    );
-  }
-
-  // Fallback: match the first 40 characters if whitespace differs slightly
-  const prefix = lowerQuote.slice(0, 40).trim();
-  const prefixIdx = prefix.length >= 10 ? lowerText.indexOf(prefix) : -1;
-  if (prefixIdx !== -1) {
-    const endIdx = Math.min(text.length, prefixIdx + cleanQuote.length);
-    return (
-      <>
-        {text.slice(0, prefixIdx)}
-        <mark className="rounded-[2px] bg-lime/50 px-0.5 text-ink">
-          {text.slice(prefixIdx, endIdx)}
+        {text.slice(0, start)}
+        <mark className="bg-transparent text-inherit underline decoration-[#9CA3AF] decoration-1 underline-offset-2">
+          {text.slice(start, end)}
         </mark>
-        {text.slice(endIdx)}
+        {text.slice(end)}
       </>
     );
   }
@@ -182,11 +192,7 @@ export function DocumentViewer({
                   <div
                     key={chunk.chunk_id}
                     ref={isHighlighted ? highlightRef : null}
-                    className={`rounded-[4px] border p-3 transition-colors ${
-                      isHighlighted
-                        ? "border-ink bg-lime/15"
-                        : "border-transparent hover:border-hairline"
-                    }`}
+                    className="rounded-[4px] border border-transparent p-3 transition-colors duration-150 hover:border-hairline"
                   >
                     <div className="mb-1.5 flex items-center justify-between text-[11px] text-muted">
                       <span className="font-mono">{chunk.chunk_id}</span>
@@ -195,9 +201,7 @@ export function DocumentViewer({
                       </span>
                     </div>
                     <p className="whitespace-pre-wrap text-[0.92em] leading-relaxed text-ink">
-                      {isHighlighted || (highlightQuote && text.toLowerCase().includes(highlightQuote.trim().toLowerCase().slice(0, 25)))
-                        ? renderHighlightedText(text, highlightQuote)
-                        : text}
+                      {highlightQuote ? renderHighlightedText(text, highlightQuote) : text}
                     </p>
                   </div>
                 );

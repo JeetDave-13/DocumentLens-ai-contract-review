@@ -5,6 +5,7 @@ import { DisclaimerBanner } from "../components/common/DisclaimerBanner";
 import { AppLayout } from "../components/layout/AppLayout";
 import { useContracts } from "../hooks/useContracts";
 import { formatDate } from "../utils/format";
+import { StatusText } from "../components/common/StatusText";
 
 export function DashboardPage() {
   const { contracts, loading, error, authError, refresh, remove } = useContracts();
@@ -50,7 +51,7 @@ export function DashboardPage() {
         <DisclaimerBanner compact />
 
         {error && (
-          <div className="flex items-start justify-between gap-4 rounded-[6px] border border-[#FECACA] bg-[#FEF2F2] p-4 text-sm text-[#991B1B]">
+          <div className="flex items-start justify-between gap-4 p-1 text-sm text-muted" role="alert">
             <div className="flex items-start gap-2.5">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <div>
@@ -102,7 +103,7 @@ export function DashboardPage() {
                 </thead>
                 <tbody className="divide-y divide-hairline">
                   {contracts.map((contract) => (
-                    <tr key={contract.contract_id} className="hover:bg-surface/50">
+                    <tr key={contract.contract_id} className="transition-colors duration-150 hover:bg-surface/50">
                       <td className="px-4 py-3.5">
                         <Link
                           to={`/contracts/${contract.contract_id}`}
@@ -118,26 +119,34 @@ export function DashboardPage() {
                         {formatDate(contract.created_at)}
                       </td>
                       <td className="px-4 py-3.5">
-                        <span className="inline-flex items-center rounded-[4px] border border-[#BBF7D0] bg-[#F0FDF4] px-2 py-0.5 text-xs font-medium text-[#166534]">
+                        <StatusText reason="The PDF was processed and indexed for retrieval.">
                           Indexed
-                        </span>
+                        </StatusText>
                       </td>
                       <td className="px-4 py-3.5">
                         {contract.review_status === "reviewed" ? (
-                          <Link
-                            to={`/contracts/${contract.contract_id}/review`}
-                            className="inline-flex items-center rounded-[4px] border border-hairline bg-surface px-2 py-0.5 text-xs font-medium text-ink hover:border-ink"
-                          >
-                            Reviewed ({contract.risk_count} flags)
-                          </Link>
+                          <div className="flex items-center gap-2">
+                            <StatusText
+                              className="text-sm"
+                              reason={`The saved review contains ${contract.risk_count} flags. Open the report to inspect the findings.`}
+                            >
+                              Reviewed ({contract.risk_count} flags)
+                            </StatusText>
+                            <Link
+                              to={`/contracts/${contract.contract_id}/review`}
+                              className="text-xs text-ink underline decoration-dotted underline-offset-2 hover:decoration-solid"
+                            >
+                              Open review
+                            </Link>
+                          </div>
                         ) : contract.review_status === "unavailable" ? (
-                          <span className="inline-flex items-center rounded-[4px] border border-[#FECACA] bg-[#FEF2F2] px-2 py-0.5 text-xs text-[#991B1B]">
+                          <StatusText reason="The latest review could not be loaded.">
                             Unavailable
-                          </span>
+                          </StatusText>
                         ) : (
-                          <span className="inline-flex items-center rounded-[4px] border border-hairline bg-white px-2 py-0.5 text-xs text-muted">
+                          <StatusText reason="No saved review report exists for this contract yet.">
                             Not reviewed
-                          </span>
+                          </StatusText>
                         )}
                       </td>
                       <td className="px-4 py-3.5 text-right">

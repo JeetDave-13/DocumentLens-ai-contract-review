@@ -81,15 +81,7 @@ export function AppLayout({ children, title, actions, fullWidth = false }: AppLa
 
         <div className="border-t border-hairline p-4">
           <div className="flex items-center gap-2 text-xs text-muted">
-            <span
-              className={`h-2 w-2 rounded-[2px] ${
-                backendStatus === "online"
-                  ? "bg-[#166534]"
-                  : backendStatus === "offline"
-                  ? "bg-[#991B1B]"
-                  : "bg-muted"
-              }`}
-            />
+            <span className="h-2 w-2 rounded-[2px] bg-muted" aria-hidden="true" />
             <span>
               Backend:{" "}
               {backendStatus === "online"

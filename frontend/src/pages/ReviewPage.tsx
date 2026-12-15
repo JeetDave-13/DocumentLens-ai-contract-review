@@ -96,7 +96,7 @@ export function ReviewPage() {
           Loading review report...
         </div>
       ) : error ? (
-        <div className="rounded-[6px] border border-[#FECACA] bg-[#FEF2F2] p-5 text-sm text-[#991B1B]">
+        <div className="p-1 text-sm text-muted" role="alert">
           <div className="flex items-center gap-2 font-medium">
             <AlertCircle className="h-4 w-4" />
             Error loading review

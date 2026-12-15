@@ -5,6 +5,7 @@ import { MAX_UPLOAD_MB } from "../../services/api";
 import { uploadContract } from "../../services/contractService";
 import type { ContractInfo } from "../../types/contract";
 import { formatFileSize } from "../../utils/format";
+import { StatusText } from "../common/StatusText";
 
 interface PdfDropzoneProps {
   onSuccess: (contract: ContractInfo) => void;
@@ -133,7 +134,7 @@ export function PdfDropzone({ onSuccess }: PdfDropzoneProps) {
       )}
 
       {stage === "error" && errorMessage && (
-        <div className="flex items-start gap-2.5 rounded-[6px] border border-[#FECACA] bg-[#FEF2F2] p-4 text-sm text-[#991B1B]">
+        <div className="flex items-start gap-2.5 p-1 text-sm text-muted" role="alert">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <div>
             <p className="font-medium">Upload could not be completed</p>
@@ -143,10 +144,16 @@ export function PdfDropzone({ onSuccess }: PdfDropzoneProps) {
       )}
 
       {stage === "done" && uploadedInfo && (
-        <div className="flex items-start gap-2.5 rounded-[6px] border border-[#BBF7D0] bg-[#F0FDF4] p-4 text-sm text-[#166534]">
+        <div className="flex items-start gap-2.5 text-sm text-muted transition-colors duration-150 hover:bg-surface/50" role="status">
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
           <div>
-            <p className="font-medium">{uploadedInfo.filename} processed</p>
+            <p>
+              <StatusText
+                reason={`${uploadedInfo.num_pages} pages, ${uploadedInfo.num_chunks} indexed chunks, and ${uploadedInfo.num_characters.toLocaleString()} characters were extracted.`}
+              >
+                {uploadedInfo.filename} processed
+              </StatusText>
+            </p>
             <p className="mt-0.5 text-xs">
               {uploadedInfo.num_pages} pages, {uploadedInfo.num_chunks} indexed chunks,{" "}
               {uploadedInfo.num_characters.toLocaleString()} characters extracted.

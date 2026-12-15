@@ -2,7 +2,7 @@ import { AlertTriangle, ArrowUpRight, CheckCircle2 } from "lucide-react";
 import type { ReviewReport, RiskFlag } from "../../types/contract";
 import { formatClauseTitle } from "../../utils/format";
 import { DisclaimerBanner } from "../common/DisclaimerBanner";
-import { SeverityBadge } from "../common/StatusBadge";
+import { SeverityText } from "../common/StatusText";
 
 interface RiskReviewPanelProps {
   report: ReviewReport;
@@ -15,12 +15,12 @@ export function RiskReviewPanel({ report, onSelectFlag }: RiskReviewPanelProps) 
       <DisclaimerBanner />
 
       {report.warnings.length > 0 && (
-        <div className="rounded-[6px] border border-[#FDE68A] bg-[#FFFBEB] p-4">
-          <div className="flex items-center gap-2 text-xs font-medium text-[#92400E]">
+        <div className="text-sm text-muted" role="status">
+          <div className="flex items-center gap-2">
             <AlertTriangle className="h-4 w-4" />
             Unassessed items ({report.warnings.length})
           </div>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-[#92400E]">
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-xs">
             {report.warnings.map((warning, i) => (
               <li key={i}>{warning}</li>
             ))}
@@ -30,7 +30,7 @@ export function RiskReviewPanel({ report, onSelectFlag }: RiskReviewPanelProps) 
 
       {report.risk_flags.length === 0 ? (
         <div className="flex items-start gap-3 rounded-[6px] border border-hairline bg-white p-5">
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#166534]" />
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
           <div>
             <p className="text-sm font-medium text-ink">
               No risk flags triggered under the configured rubric
@@ -43,11 +43,14 @@ export function RiskReviewPanel({ report, onSelectFlag }: RiskReviewPanelProps) 
       ) : (
         <div className="divide-y divide-hairline rounded-[6px] border border-hairline bg-white">
           {report.risk_flags.map((flag, idx) => (
-            <div key={`${flag.clause_type}-${flag.risk_name}-${idx}`} className="p-5">
+            <div key={`${flag.clause_type}-${flag.risk_name}-${idx}`} className="p-5 transition-colors duration-150 hover:bg-surface/50">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-2.5">
-                    <SeverityBadge severity={flag.severity} />
+                    <SeverityText
+                      severity={flag.severity}
+                      reason={`${flag.severity === "info" ? "Missing-clause notice" : "Finding severity"}: ${flag.explanation}`}
+                    />
                     <h3 className="text-sm font-medium text-ink">{flag.risk_name}</h3>
                   </div>
                   <p className="mt-1 text-xs text-muted">

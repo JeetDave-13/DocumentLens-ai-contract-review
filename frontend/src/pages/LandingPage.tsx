@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { Footer } from "../components/navigation/Footer";
 import { LandingNav } from "../components/navigation/LandingNav";
+import { StatusText } from "../components/common/StatusText";
 
 const WORKFLOW_STAGES = [
   {
@@ -176,9 +177,12 @@ export function LandingPage() {
                   <div className="rounded-[4px] border border-hairline bg-white p-3.5">
                     <div className="flex items-center justify-between text-[11px]">
                       <span className="font-medium text-ink">Liability Cap</span>
-                      <span className="rounded-[3px] border border-[#BBF7D0] bg-[#F0FDF4] px-1.5 py-0.5 text-[10px] font-medium text-[#166534]">
+                      <StatusText
+                        className="text-[10px]"
+                        reason="The sample excerpt includes liability-cap evidence."
+                      >
                         Found
-                      </span>
+                      </StatusText>
                     </div>
                     <p className="mt-2 text-xs text-muted">
                       Capped at USD 50,000 per party.
@@ -192,9 +196,14 @@ export function LandingPage() {
                     <div className="text-[11px] font-medium text-ink">
                       Grounding Verification
                     </div>
-                    <div className="mt-1.5 flex items-center gap-1.5 text-xs text-[#166534]">
+                    <div className="mt-1.5 flex items-center gap-1.5 text-xs text-muted">
                       <Check className="h-3.5 w-3.5" />
-                      Verbatim quote matched
+                      <StatusText
+                        className="text-xs"
+                        reason="The displayed quote is presented as matching the sample document excerpt."
+                      >
+                        Verbatim quote matched
+                      </StatusText>
                     </div>
                   </div>
                 </div>

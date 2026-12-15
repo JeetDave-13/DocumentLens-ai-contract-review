@@ -9,7 +9,7 @@ import {
   Scale,
 } from "lucide-react";
 import { QaPanel } from "../components/chat/QaPanel";
-import { ClauseStatusBadge, SeverityBadge } from "../components/common/StatusBadge";
+import { ClauseStatusText, SeverityText } from "../components/common/StatusText";
 import { DocumentViewer } from "../components/document-viewer/DocumentViewer";
 import { AppLayout } from "../components/layout/AppLayout";
 import {
@@ -201,7 +201,7 @@ export function ContractWorkspacePage() {
   if (contractError || !contract) {
     return (
       <AppLayout title="Contract Workspace">
-        <div className="rounded-[6px] border border-[#FECACA] bg-[#FEF2F2] p-6 text-sm text-[#991B1B]">
+        <div className="p-2 text-sm text-muted" role="alert">
           <div className="flex items-center gap-2 font-medium">
             <AlertCircle className="h-4 w-4" />
             Unable to open contract
@@ -444,7 +444,7 @@ export function ContractWorkspacePage() {
             {rightTab === "clauses" && (
               <div className="h-full space-y-3 overflow-y-auto p-4">
                 {reviewError && (
-                  <div className="rounded-[4px] border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#991B1B]">
+                  <div className="p-1 text-xs text-muted" role="alert">
                     {reviewError}
                   </div>
                 )}
@@ -476,7 +476,12 @@ export function ContractWorkspacePage() {
                           <span className="text-xs font-medium text-ink">
                             {formatClauseTitle(clause.clause_type)}
                           </span>
-                          <ClauseStatusBadge status={status} />
+                          <ClauseStatusText
+                            status={status}
+                            reason={clause.note || (clause.found
+                              ? "Evidence was extracted from the contract."
+                              : "No matching evidence was returned for this clause.")}
+                          />
                         </div>
                         {clause.found ? (
                           <>
@@ -507,7 +512,7 @@ export function ContractWorkspacePage() {
             {rightTab === "risks" && (
               <div className="h-full space-y-3 overflow-y-auto p-4">
                 {reviewError && (
-                  <div className="rounded-[4px] border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#991B1B]">
+                  <div className="p-1 text-xs text-muted" role="alert">
                     {reviewError}
                   </div>
                 )}
@@ -528,17 +533,20 @@ export function ContractWorkspacePage() {
                     </button>
                   </div>
                 ) : review.risk_flags.length === 0 ? (
-                  <div className="rounded-[4px] border border-hairline bg-surface p-4 text-xs text-muted">
+                  <div className="p-2 text-xs text-muted" role="status">
                     No risk flags triggered under the configured rubric.
                   </div>
                 ) : (
                   review.risk_flags.map((flag, idx) => (
                     <div
                       key={`${flag.clause_type}-${idx}`}
-                      className="rounded-[4px] border border-hairline bg-white p-3"
+                      className="rounded-[4px] border border-hairline bg-white p-3 transition-colors duration-150 hover:bg-surface/50"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <SeverityBadge severity={flag.severity} />
+                        <SeverityText
+                          severity={flag.severity}
+                          reason={`${flag.severity === "info" ? "Missing-clause notice" : "Finding severity"}: ${flag.explanation}`}
+                        />
                         {flag.page_number !== null && (
                           <button
                             type="button"
