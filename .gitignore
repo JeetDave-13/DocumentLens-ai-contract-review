@@ -27,3 +27,5 @@ __pycache__/
 venv/
 *.egg-info/
 .cache/
+# TypeScript build cache
+*.tsbuildinfo

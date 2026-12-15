@@ -14,7 +14,7 @@ export function UploadPage() {
     <AppLayout
       title="Upload PDF"
       actions={
-        <Link to="/dashboard" className="btn-secondary px-3 py-1.5 text-xs">
+        <Link to="/dashboard" className="btn-secondary btn-lime-hover px-3 py-1.5 text-xs">
           Back to contracts
         </Link>
       }

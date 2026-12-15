@@ -14,16 +14,16 @@ export function LandingNav() {
         </Link>
 
         <nav className="hidden items-center gap-8 text-sm text-muted md:flex">
-          <a href="#overview" className="transition-colors hover:text-ink">
+          <a href="#overview" className="landing-nav-link">
             Overview
           </a>
-          <a href="#how-it-works" className="transition-colors hover:text-ink">
+          <a href="#how-it-works" className="landing-nav-link">
             How it works
           </a>
-          <a href="#capabilities" className="transition-colors hover:text-ink">
+          <a href="#capabilities" className="landing-nav-link">
             Capabilities
           </a>
-          <a href="#documentation" className="transition-colors hover:text-ink">
+          <a href="#documentation" className="landing-nav-link">
             Documentation
           </a>
         </nav>
@@ -50,16 +50,16 @@ export function LandingNav() {
       {open && (
         <div className="border-t border-hairline bg-white px-6 py-4 md:hidden">
           <div className="flex flex-col gap-3 text-sm">
-            <a href="#overview" onClick={() => setOpen(false)} className="py-1 text-muted hover:text-ink">
+            <a href="#overview" onClick={() => setOpen(false)} className="landing-nav-link text-muted">
               Overview
             </a>
-            <a href="#how-it-works" onClick={() => setOpen(false)} className="py-1 text-muted hover:text-ink">
+            <a href="#how-it-works" onClick={() => setOpen(false)} className="landing-nav-link text-muted">
               How it works
             </a>
-            <a href="#capabilities" onClick={() => setOpen(false)} className="py-1 text-muted hover:text-ink">
+            <a href="#capabilities" onClick={() => setOpen(false)} className="landing-nav-link text-muted">
               Capabilities
             </a>
-            <a href="#documentation" onClick={() => setOpen(false)} className="py-1 text-muted hover:text-ink">
+            <a href="#documentation" onClick={() => setOpen(false)} className="landing-nav-link text-muted">
               Documentation
             </a>
             <div className="mt-2 flex items-center gap-3 border-t border-hairline pt-3">

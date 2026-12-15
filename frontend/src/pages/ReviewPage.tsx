@@ -81,13 +81,13 @@ export function ReviewPage() {
             <button
               type="button"
               onClick={() => downloadReviewMarkdown(report, contract?.filename || report.contract_id)}
-              className="btn-secondary px-3 py-1.5 text-xs"
+              className="btn-secondary btn-lime-hover px-3 py-1.5 text-xs"
             >
               <Download className="h-3.5 w-3.5" />
               Export Markdown
             </button>
           )}
-          <Link to={`/contracts/${contractId}`} className="btn-secondary px-3 py-1.5 text-xs">
+          <Link to={`/contracts/${contractId}`} className="btn-secondary btn-lime-hover px-3 py-1.5 text-xs">
             <ArrowLeft className="h-3.5 w-3.5" />
             Workspace
           </Link>

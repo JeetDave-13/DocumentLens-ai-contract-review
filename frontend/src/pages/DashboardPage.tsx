@@ -59,7 +59,7 @@ export function DashboardPage() {
       title="Contracts"
       actions={
         <div className="flex items-center gap-2">
-          <button type="button" onClick={refresh} className="btn-secondary px-3 py-2 text-xs">
+          <button type="button" onClick={refresh} className="btn-secondary btn-lime-hover px-3 py-2 text-xs">
             <RefreshCw className="h-3.5 w-3.5" />
             Refresh
           </button>
@@ -67,7 +67,7 @@ export function DashboardPage() {
             type="button"
             onClick={handleTrySample}
             disabled={creatingSample}
-            className="btn-secondary px-3 py-2 text-xs"
+            className="btn-secondary btn-lime-hover px-3 py-2 text-xs"
           >
             {creatingSample ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
             Try sample contract
@@ -134,7 +134,7 @@ export function DashboardPage() {
                   <Upload className="h-4 w-4" />
                   Upload PDF contract
                 </Link>
-                <button type="button" onClick={handleTrySample} disabled={creatingSample} className="btn-secondary">
+                <button type="button" onClick={handleTrySample} disabled={creatingSample} className="btn-secondary btn-lime-hover">
                   {creatingSample ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
                   Try sample contract
                 </button>

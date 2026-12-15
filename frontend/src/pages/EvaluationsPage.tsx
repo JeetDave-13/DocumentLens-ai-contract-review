@@ -57,7 +57,13 @@ function RunMetadata({ report }: { report: Record<string, unknown> }) {
   );
 }
 
-function EvaluationRun({ record }: { record: EvaluationReportRecord }) {
+function EvaluationRun({
+  record,
+  interactive = true,
+}: {
+  record: EvaluationReportRecord;
+  interactive?: boolean;
+}) {
   const report = record.report;
   const retrieval = (report.retrieval ?? {}) as Record<string, Record<string, unknown>>;
   const abstentionAccuracy = valueAt(report, "abstention.configured.abstention_accuracy_on_unanswerable");
@@ -83,6 +89,7 @@ function EvaluationRun({ record }: { record: EvaluationReportRecord }) {
         </div>
         <a
           href={downloadUrl}
+          tabIndex={interactive ? undefined : -1}
           className="inline-flex w-fit items-center gap-1.5 text-xs text-ink underline underline-offset-2 hover:no-underline"
         >
           <Download className="h-3.5 w-3.5" />
@@ -216,19 +223,38 @@ export function EvaluationsPage() {
             onRetry={loadReports}
             retryLabel="Retry"
           />
-        ) : reports.length === 0 ? (
-          <div className="rounded-[6px] border border-hairline bg-white p-10 text-center">
-            <h3 className="text-base font-medium text-ink">No evaluation reports yet</h3>
-            <p className="mx-auto mt-2 max-w-xl text-sm text-muted">
-              Run the evaluation harness from the repository root to create a report. No metrics are displayed until a real report exists.
-            </p>
-            <code className="mt-4 inline-block rounded bg-surface px-3 py-2 text-xs text-ink">
-              python -m eval.run_eval
-            </code>
-          </div>
         ) : (
-          <div className="space-y-4">
-            {reports.map((record) => <EvaluationRun key={record.file} record={record} />)}
+          <div className="relative isolate min-h-[320px] overflow-hidden rounded-[6px]">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none select-none blur-[3px]"
+            >
+              {reports.length === 0 ? (
+                <div className="rounded-[6px] border border-hairline bg-white p-10 text-center">
+                  <h3 className="text-base font-medium text-ink">No evaluation reports yet</h3>
+                  <p className="mx-auto mt-2 max-w-xl text-sm text-muted">
+                    Run the evaluation harness from the repository root to create a report. No metrics are displayed until a real report exists.
+                  </p>
+                  <code className="mt-4 inline-block rounded bg-surface px-3 py-2 text-xs text-ink">
+                    python -m eval.run_eval
+                  </code>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {reports.map((record) => (
+                    <EvaluationRun key={record.file} record={record} interactive={false} />
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/40 backdrop-blur-sm">
+              <p
+                role="status"
+                className="animate-coming-soon font-serif text-3xl font-medium text-ink"
+              >
+                Coming Soon
+              </p>
+            </div>
           </div>
         )}
       </div>

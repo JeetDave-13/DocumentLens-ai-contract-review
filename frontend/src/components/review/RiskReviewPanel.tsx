@@ -19,16 +19,23 @@ function RiskFlagCard({
   developerView: boolean;
   onSelectFlag?: (flag: RiskFlag) => void;
 }) {
+  const compact = flag.risk_name === "Clause not found";
   return (
-    <article className="rounded-[6px] border border-hairline bg-white p-5 transition-colors duration-150 hover:bg-surface/50">
+    <article
+      className={`border border-hairline bg-white transition-colors duration-150 hover:bg-surface/50 ${
+        compact ? "rounded-[4px] p-3" : "rounded-[6px] p-5"
+      }`}
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2.5">
+          <div className={`flex items-center gap-2.5 ${compact ? "text-xs" : ""}`}>
             <SeverityText
               severity={flag.severity}
               reason={`${flag.severity.toLowerCase() === "info" ? "Missing-clause notice" : "Finding severity"}: ${flag.explanation}`}
             />
-            <h4 className="text-sm font-medium text-ink">{flag.risk_name}</h4>
+            <h4 className={`${compact ? "text-xs" : "text-sm"} font-medium text-ink`}>
+              {flag.risk_name}
+            </h4>
           </div>
           <p className="mt-1 text-xs text-muted">
             Category: {formatClauseTitle(flag.clause_type)} ·{" "}
@@ -53,10 +60,12 @@ function RiskFlagCard({
         )}
       </div>
 
-      <p className="mt-3 text-sm text-ink">{flag.explanation}</p>
+      <p className={`${compact ? "mt-2 text-xs" : "mt-3 text-sm"} text-ink`}>
+        {flag.explanation}
+      </p>
 
       {flag.evidence_quote && (
-        <div className="mt-3 rounded-[4px] border border-hairline bg-surface p-3">
+        <div className={`${compact ? "mt-2 p-2" : "mt-3 p-3"} rounded-[4px] border border-hairline bg-surface`}>
           <div className="flex items-center justify-between text-[11px] text-muted">
             <span>Supporting quotation</span>
             {developerView && flag.evidence_chunk_id && (

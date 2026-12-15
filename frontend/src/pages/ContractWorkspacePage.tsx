@@ -259,7 +259,7 @@ export function ContractWorkspacePage() {
             onRetry={() => window.location.reload()}
           />
           <div className="mt-4">
-            <Link to="/dashboard" className="btn-secondary text-xs">
+            <Link to="/dashboard" className="btn-secondary btn-lime-hover text-xs">
               Return to contracts
             </Link>
           </div>
@@ -583,7 +583,7 @@ export function ContractWorkspacePage() {
                     return (
                       <div
                         key={clause.clause_type}
-                        className="rounded-[4px] border border-hairline bg-white p-3"
+                        className="rounded-[4px] border border-hairline bg-white p-3 transition-colors duration-150 hover:bg-surface/50"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-medium text-ink">

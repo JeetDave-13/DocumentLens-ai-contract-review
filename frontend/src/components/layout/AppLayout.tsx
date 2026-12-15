@@ -35,12 +35,13 @@ export function AppLayout({ children, title, actions, fullWidth = false }: AppLa
     return () => window.clearInterval(timer);
   }, [checkBackend]);
 
-  const navItems = [
+  const primaryNavItems = [
     { to: "/dashboard", label: "Contracts", icon: LayoutGrid },
     { to: "/upload", label: "Upload PDF", icon: Upload },
     { to: "/evaluations", label: "Evaluations", icon: BarChart3 },
-    { to: "/signin", label: "Account", icon: KeyRound },
   ];
+  const accountItem = { to: "/signin", label: "Account", icon: KeyRound };
+  const navItems = [...primaryNavItems, accountItem];
 
   return (
     <div className="flex min-h-screen bg-surface text-ink">
@@ -53,7 +54,7 @@ export function AppLayout({ children, title, actions, fullWidth = false }: AppLa
             </Link>
           </div>
           <nav className="space-y-1 p-3">
-            {navItems.map((item) => {
+            {primaryNavItems.map((item) => {
               const Icon = item.icon;
               const active = location.pathname === item.to;
               return (
@@ -61,11 +62,11 @@ export function AppLayout({ children, title, actions, fullWidth = false }: AppLa
                   key={item.to}
                   to={item.to}
                   aria-current={active ? "page" : undefined}
-                  className={`flex items-center gap-2.5 rounded-[4px] px-3 py-2 text-sm transition-colors ${
+                  className={`flex items-center gap-2.5 rounded-[4px] px-3 py-2 text-sm transition-colors duration-150 ${
                     active
                       ? "bg-surface font-medium text-ink"
-                      : "text-muted hover:bg-surface/60 hover:text-ink"
-                  } focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink`}
+                      : "text-muted"
+                  } hover:bg-[#D4ED31] hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink`}
                 >
                   <Icon className="h-4 w-4" />
                   {item.label}
@@ -85,19 +86,19 @@ export function AppLayout({ children, title, actions, fullWidth = false }: AppLa
             )}
           </nav>
         </div>
-
-        <div className="border-t border-hairline p-4">
-          <div className="flex items-center gap-2 text-xs text-muted">
-            <span className="h-2 w-2 rounded-[2px] bg-muted" aria-hidden="true" />
-            <span>
-              Backend:{" "}
-              {backendStatus === "online"
-                ? "Connected"
-                : backendStatus === "offline"
-                ? "Unreachable"
-                : "Checking"}
-            </span>
-          </div>
+        <div className="border-t border-hairline p-3">
+          <Link
+            to={accountItem.to}
+            aria-current={location.pathname === accountItem.to ? "page" : undefined}
+            className={`flex items-center gap-2.5 rounded-[4px] px-3 py-2 text-sm transition-colors duration-150 ${
+              location.pathname === accountItem.to
+                ? "bg-surface font-medium text-ink"
+                : "text-muted"
+            } hover:bg-[#D4ED31] hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink`}
+          >
+            <KeyRound className="h-4 w-4" />
+            {accountItem.label}
+          </Link>
         </div>
       </aside>
 
@@ -134,7 +135,7 @@ export function AppLayout({ children, title, actions, fullWidth = false }: AppLa
                     to={item.to}
                     aria-current={location.pathname === item.to ? "page" : undefined}
                     onClick={() => setMobileNavOpen(false)}
-                    className="flex items-center gap-2.5 rounded-[4px] px-3 py-2 text-sm text-ink hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                    className="flex items-center gap-2.5 rounded-[4px] px-3 py-2 text-sm text-ink transition-colors duration-150 hover:bg-[#D4ED31] hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                   >
                     <Icon className="h-4 w-4" />
                     {item.label}

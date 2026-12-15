@@ -13,19 +13,19 @@ export function Footer() {
         </div>
 
         <nav className="flex flex-wrap items-center gap-6 text-sm text-muted">
-          <a href="#overview" className="transition-colors hover:text-ink">
+          <a href="#overview" className="landing-nav-link text-muted">
             Overview
           </a>
-          <a href="#capabilities" className="transition-colors hover:text-ink">
+          <a href="#capabilities" className="landing-nav-link text-muted">
             Capabilities
           </a>
-          <a href="#documentation" className="transition-colors hover:text-ink">
+          <a href="#documentation" className="landing-nav-link text-muted">
             Documentation
           </a>
-          <Link to="/signin" className="transition-colors hover:text-ink">
+          <Link to="/signin" className="landing-nav-link text-muted">
             Privacy
           </Link>
-          <Link to="/signin" className="transition-colors hover:text-ink">
+          <Link to="/signin" className="landing-nav-link text-muted">
             Terms
           </Link>
         </nav>

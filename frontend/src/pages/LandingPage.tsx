@@ -130,7 +130,7 @@ export function LandingPage() {
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Link to="/dashboard" className="btn-primary px-5 py-3">
+              <Link to="/dashboard" className="btn-primary btn-lime-hover px-5 py-3">
                 Start reviewing
                 <ArrowRight className="h-4 w-4" />
               </Link>
@@ -250,11 +250,11 @@ export function LandingPage() {
             </h2>
           </div>
 
-          <div className="mt-12 grid gap-px border border-hairline bg-hairline md:grid-cols-4">
+          <div className="landing-hover-group mt-12 grid gap-px border border-hairline bg-hairline md:grid-cols-4">
             {WORKFLOW_STAGES.map((stage) => {
               const Icon = stage.icon;
               return (
-                <div key={stage.number} className="flex flex-col justify-between bg-white p-6">
+                <div key={stage.number} className="landing-hover-card flex flex-col justify-between p-6">
                   <div>
                     <div className="flex items-center justify-between">
                       <span className="font-mono text-xs text-muted">{stage.number}</span>
@@ -293,11 +293,11 @@ export function LandingPage() {
             </h2>
           </div>
 
-          <div className="mt-12 grid gap-4 md:grid-cols-3">
+          <div className="landing-hover-group mt-12 grid gap-4 md:grid-cols-3">
             {CAPABILITIES.map((cap) => (
               <div
                 key={cap.title}
-                className={`rounded-[4px] border border-hairline bg-white p-6 ${cap.span}`}
+                className={`landing-hover-card rounded-[4px] border border-hairline bg-white p-6 ${cap.span}`}
               >
                 <h3 className="text-sm font-medium text-ink">{cap.title}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-muted">{cap.detail}</p>
@@ -422,7 +422,7 @@ export function LandingPage() {
             Upload a PDF contract to extract text, inspect clauses, flag rubric risks, and ask evidence-grounded questions.
           </p>
           <div className="mt-8">
-            <Link to="/dashboard" className="btn-primary px-6 py-3">
+            <Link to="/dashboard" className="btn-primary btn-lime-hover px-6 py-3">
               Start reviewing
               <ArrowRight className="h-4 w-4" />
             </Link>
