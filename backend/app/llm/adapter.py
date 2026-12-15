@@ -104,7 +104,7 @@ def is_retryable(error: Exception) -> bool:
     """Rate limits and temporary server problems are worth retrying."""
     text = str(error).lower()
     signs = ["429", "rate limit", "rate_limit", "quota", "resource_exhausted",
-             "503", "502", "unavailable", "overloaded", "timeout", "timed out"]
+             "503", "502", "504", "unavailable", "overloaded", "timeout", "timed out"]
     return any(sign in text for sign in signs)
 
 

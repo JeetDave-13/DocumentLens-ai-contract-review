@@ -33,6 +33,13 @@ def test_rate_limit_is_retried(monkeypatch):
     assert client.calls == 3
 
 
+def test_gateway_timeout_is_retried(monkeypatch):
+    client = FlakyClient(failures=1, error_text="504 Gateway Timeout")
+    monkeypatch.setattr(adapter, "build_client", lambda provider: client)
+    assert adapter.ask_text(["hi"]) == "ok"
+    assert client.calls == 2
+
+
 def test_permanent_error_is_not_retried_and_hides_details(monkeypatch):
     client = FlakyClient(failures=5, error_text="invalid key AIzaSySECRET123")
     monkeypatch.setattr(adapter, "build_client", lambda provider: client)

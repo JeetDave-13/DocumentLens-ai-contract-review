@@ -50,11 +50,11 @@ class Settings:
 
         # --- LLM providers ---
         self.llm_provider = get_text("LLM_PROVIDER", "gemini").lower()
-        self.llm_fallback_provider = get_text("LLM_FALLBACK_PROVIDER", "").lower()
+        self.llm_fallback_provider = get_text("LLM_FALLBACK_PROVIDER", "groq").lower()
         self.gemini_api_key = get_text("GEMINI_API_KEY")
-        self.gemini_model = get_text("GEMINI_MODEL", "gemini-3.8-flash")
+        self.gemini_model = get_text("GEMINI_MODEL", "gemini-3.5-flash-lite")
         self.groq_api_key = get_text("GROQ_API_KEY")
-        self.groq_model = get_text("GROQ_MODEL", "llama-3.3-70b-versatile")
+        self.groq_model = get_text("GROQ_MODEL", "openai/gpt-oss-120b")
         self.llm_timeout = get_int("LLM_TIMEOUT_SECONDS", 60)
         self.llm_max_retries = get_int("LLM_MAX_RETRIES", 3)
 
