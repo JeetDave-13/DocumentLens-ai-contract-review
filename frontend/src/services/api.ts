@@ -120,6 +120,85 @@ export async function apiRequest<T>(
   }
 }
 
+export async function postEventStream(
+  path: string,
+  body: unknown,
+  onEvent: (event: string, data: Record<string, unknown>) => void,
+  timeoutMs = 120000
+): Promise<void> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+
+  const dispatch = (block: string) => {
+    let eventName = "message";
+    const dataLines: string[] = [];
+    for (const line of block.split("\n")) {
+      if (line.startsWith("event:")) eventName = line.slice(6).trim();
+      if (line.startsWith("data:")) dataLines.push(line.slice(5).trimStart());
+    }
+    if (dataLines.length === 0) return;
+    try {
+      const data: unknown = JSON.parse(dataLines.join("\n"));
+      if (!data || typeof data !== "object" || Array.isArray(data)) {
+        throw new Error("The streaming response data was not an object");
+      }
+      onEvent(eventName, data as Record<string, unknown>);
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      throw new ApiError(502, "The backend returned an invalid streaming response.");
+    }
+  };
+
+  try {
+    const response = await fetch(`${API_BASE_URL}${path}`, {
+      method: "POST",
+      headers: buildHeaders(true),
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      const text = await response.text();
+      let payload: Record<string, unknown> | null = null;
+      try {
+        payload = text ? JSON.parse(text) as Record<string, unknown> : null;
+      } catch {
+        payload = null;
+      }
+      if (response.status === 401) handleUnauthorized();
+      throw new ApiError(response.status, getErrorMessage(payload, response.status));
+    }
+    if (!response.body) {
+      throw new ApiError(502, "The backend did not provide a streaming response.");
+    }
+
+    reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    while (true) {
+      const { done, value } = await reader.read();
+      buffer += decoder.decode(value, { stream: !done }).replace(/\r\n/g, "\n");
+      let boundary = buffer.indexOf("\n\n");
+      while (boundary !== -1) {
+        dispatch(buffer.slice(0, boundary));
+        buffer = buffer.slice(boundary + 2);
+        boundary = buffer.indexOf("\n\n");
+      }
+      if (done) break;
+    }
+    if (buffer.trim()) dispatch(buffer);
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw new ApiError(408, "The question stream timed out while waiting for the backend.");
+    }
+    throw new ApiError(0, "Unable to reach the DocLens backend. Verify the server is running.");
+  } finally {
+    if (reader) reader.releaseLock();
+    window.clearTimeout(timer);
+  }
+}
+
 export function uploadWithProgress<T>(
   path: string,
   file: File,
@@ -144,12 +223,15 @@ export function uploadWithProgress<T>(
     };
 
     xhr.onload = () => {
-      let payload: Record<string, unknown> | null = null;
-      try {
-        payload = xhr.responseText ? (JSON.parse(xhr.responseText) as Record<string, unknown>) : null;
-      } catch {
-        payload = null;
-      }
+      const payload = (() => {
+        try {
+          return xhr.responseText
+            ? JSON.parse(xhr.responseText) as Record<string, unknown>
+            : null;
+        } catch {
+          return null;
+        }
+      })();
 
       if (xhr.status >= 200 && xhr.status < 300) {
         resolve((payload as T) ?? ({} as T));

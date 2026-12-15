@@ -33,6 +33,11 @@ interface QaPanelProps {
   developerView: boolean;
   clauses: ExtractedClause[];
   feedbackCounts: QAFeedbackCounts;
+  streamingAnswer: {
+    question: string;
+    text: string;
+    grounded: boolean | null;
+  } | null;
   onAsk: (question: string) => Promise<void>;
   onFeedback: (runId: string, vote: "up" | "down", comment?: string) => Promise<void>;
   onSelectCitation: (citation: Citation) => void;
@@ -148,6 +153,7 @@ export function QaPanel({
   developerView,
   clauses,
   feedbackCounts,
+  streamingAnswer,
   onAsk,
   onFeedback,
   onSelectCitation,
@@ -522,6 +528,32 @@ export function QaPanel({
               )}
             </div>
           ))
+        )}
+
+        {streamingAnswer && (
+          <article className="min-h-36 space-y-3 rounded-sm border-b border-hairline pb-5" aria-live="polite">
+            <p className="text-sm font-medium text-ink">{streamingAnswer.question}</p>
+            <div className="min-h-24 max-h-48 overflow-y-auto rounded-[4px] bg-surface p-3">
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink">
+                {streamingAnswer.text || "Preparing a grounded answer..."}
+              </p>
+            </div>
+            <StatusText
+              className="text-xs"
+              reason={streamingAnswer.grounded === null
+                ? "The answer is provisional until the grounding check returns."
+                : streamingAnswer.grounded
+                ? "The answer passed the grounding check."
+                : "This attempt did not pass grounding and may be regenerated."}
+            >
+              Grounding check:{" "}
+              {streamingAnswer.grounded === null
+                ? "Checking..."
+                : streamingAnswer.grounded
+                ? "Passed"
+                : "Not passed"}
+            </StatusText>
+          </article>
         )}
 
         {error && (

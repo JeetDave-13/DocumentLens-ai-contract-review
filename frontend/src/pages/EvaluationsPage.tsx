@@ -62,8 +62,13 @@ function EvaluationRun({ record }: { record: EvaluationReportRecord }) {
   const retrieval = (report.retrieval ?? {}) as Record<string, Record<string, unknown>>;
   const abstentionAccuracy = valueAt(report, "abstention.configured.abstention_accuracy_on_unanswerable");
   const clauseF1 = valueAt(report, "extraction.clause_detection.f1");
-  const rows = Object.entries(retrieval).filter(([key, value]) => (
-    RETRIEVAL_CONFIGS[key] && value && typeof value === "object"
+  const rows = Object.entries(RETRIEVAL_CONFIGS).map(([key, label]) => [
+    key,
+    label,
+    retrieval[key] && typeof retrieval[key] === "object" ? retrieval[key] : {},
+  ] as const);
+  const measuredRows = rows.filter(([, , metrics]) => (
+    typeof metrics["hit_rate@5"] === "number" || typeof metrics["mrr@5"] === "number"
   ));
   const downloadUrl = `${API_BASE_URL}/evals/reports/${encodeURIComponent(record.file)}`;
 
@@ -107,9 +112,9 @@ function EvaluationRun({ record }: { record: EvaluationReportRecord }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-hairline">
-                {rows.map(([key, metrics]) => (
+                {rows.map(([key, label, metrics]) => (
                   <tr key={key}>
-                    <th className="py-2.5 pr-3 font-medium text-ink">{RETRIEVAL_CONFIGS[key]}</th>
+                    <th className="py-2.5 pr-3 font-medium text-ink">{label}</th>
                     <td className="py-2.5 pr-3 text-ink">{formatMetric(metrics["hit_rate@5"], true)}</td>
                     <td className="py-2.5 pr-3 text-ink">{formatMetric(metrics["mrr@5"])}</td>
                     <td className="py-2.5 pr-3 text-muted">{formatMetric(clauseF1, true)}</td>
@@ -131,15 +136,15 @@ function EvaluationRun({ record }: { record: EvaluationReportRecord }) {
         )}
       </div>
 
-      {rows.some(([, metrics]) => typeof metrics["hit_rate@5"] === "number") && (
+      {measuredRows.some(([, , metrics]) => typeof metrics["hit_rate@5"] === "number") && (
         <div aria-label="Hit-rate at 5 by retrieval configuration" className="space-y-2">
           <h4 className="text-sm font-medium text-ink">Hit-rate@5 comparison</h4>
-          {rows.map(([key, metrics]) => {
+          {measuredRows.map(([key, label, metrics]) => {
             const hitRate = metrics["hit_rate@5"];
             if (typeof hitRate !== "number" || !Number.isFinite(hitRate)) return null;
             return (
               <div key={key} className="grid grid-cols-[150px_1fr_48px] items-center gap-3 text-xs">
-                <span className="text-muted">{RETRIEVAL_CONFIGS[key]}</span>
+                <span className="text-muted">{label}</span>
                 <div className="h-2 overflow-hidden rounded-sm bg-surface">
                   <div
                     className="h-full bg-ink"

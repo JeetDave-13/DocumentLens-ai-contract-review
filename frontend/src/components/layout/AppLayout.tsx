@@ -60,11 +60,12 @@ export function AppLayout({ children, title, actions, fullWidth = false }: AppLa
                 <Link
                   key={item.to}
                   to={item.to}
+                  aria-current={active ? "page" : undefined}
                   className={`flex items-center gap-2.5 rounded-[4px] px-3 py-2 text-sm transition-colors ${
                     active
                       ? "bg-surface font-medium text-ink"
                       : "text-muted hover:bg-surface/60 hover:text-ink"
-                  }`}
+                  } focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink`}
                 >
                   <Icon className="h-4 w-4" />
                   {item.label}
@@ -131,8 +132,9 @@ export function AppLayout({ children, title, actions, fullWidth = false }: AppLa
                   <Link
                     key={item.to}
                     to={item.to}
+                    aria-current={location.pathname === item.to ? "page" : undefined}
                     onClick={() => setMobileNavOpen(false)}
-                    className="flex items-center gap-2.5 rounded-[4px] px-3 py-2 text-sm text-ink hover:bg-surface"
+                    className="flex items-center gap-2.5 rounded-[4px] px-3 py-2 text-sm text-ink hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                   >
                     <Icon className="h-4 w-4" />
                     {item.label}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import {
   ArrowUpRight,
@@ -10,10 +10,9 @@ import {
 import { QaPanel } from "../components/chat/QaPanel";
 import { ClauseStatusText, SeverityText } from "../components/common/StatusText";
 import { StatusToast } from "../components/common/StatusToast";
-import { DocumentViewer } from "../components/document-viewer/DocumentViewer";
 import { AppLayout } from "../components/layout/AppLayout";
 import {
-  askQuestion,
+  askQuestionStream,
   getContractDetail,
   getQuestionHistory,
   getReview,
@@ -36,6 +35,10 @@ import {
   getClauseAssessmentStatus,
 } from "../utils/format";
 
+const DocumentViewer = lazy(() => import("../components/document-viewer/DocumentViewer").then((module) => ({
+  default: module.DocumentViewer,
+})));
+
 export function ContractWorkspacePage() {
   const { contractId = "" } = useParams<{ contractId: string }>();
   const location = useLocation();
@@ -49,6 +52,11 @@ export function ContractWorkspacePage() {
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [asking, setAsking] = useState(false);
   const [askError, setAskError] = useState<Error | null>(null);
+  const [streamingAnswer, setStreamingAnswer] = useState<{
+    question: string;
+    text: string;
+    grounded: boolean | null;
+  } | null>(null);
 
   const [review, setReview] = useState<ReviewReport | null>(null);
   const [runningReview, setRunningReview] = useState(false);
@@ -133,8 +141,20 @@ export function ContractWorkspacePage() {
     async (question: string) => {
       setAsking(true);
       setAskError(null);
+      setStreamingAnswer({ question, text: "", grounded: null });
       try {
-        const res = await askQuestion(contractId, question);
+        const res = await askQuestionStream(contractId, question, (event) => {
+          setStreamingAnswer((current) => {
+            if (!current) return current;
+            if (event.type === "answer_delta") {
+              return { ...current, text: current.text + event.text };
+            }
+            if (event.type === "answer_reset") {
+              return { ...current, text: "", grounded: null };
+            }
+            return { ...current, grounded: event.grounded };
+          });
+        });
         const item: QAHistoryItem = {
           question: res.question,
           status: res.status,
@@ -151,7 +171,9 @@ export function ContractWorkspacePage() {
           created_at: new Date().toISOString(),
         };
         setHistory((prev) => [...prev, item]);
+        setStreamingAnswer(null);
       } catch (err) {
+        setStreamingAnswer(null);
         const requestError = err instanceof Error ? err : new Error("Failed to process question.");
         setAskError(requestError);
         throw requestError;
@@ -324,8 +346,9 @@ export function ContractWorkspacePage() {
           <button
             key={key}
             type="button"
+            aria-pressed={mobilePanel === key}
             onClick={() => setMobilePanel(key)}
-            className={`flex-1 border-b-2 py-2.5 text-xs font-medium ${
+            className={`flex-1 border-b-2 py-2.5 text-xs font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink ${
               mobilePanel === key
                 ? "border-ink text-ink"
                 : "border-transparent text-muted"
@@ -447,22 +470,30 @@ export function ContractWorkspacePage() {
             mobilePanel === "document" ? "block h-full" : "hidden xl:block"
           }`}
         >
-          <DocumentViewer
-            filename={contract.filename}
-            numPages={contract.num_pages}
-            chunks={contract.chunks}
-            currentPage={currentPage}
-            onPageChange={setCurrentPage}
-            zoom={zoom}
-            onZoomChange={setZoom}
-            highlightChunkId={highlightChunkId}
-            highlightQuote={highlightQuote}
-            developerView={developerView}
-            onClearHighlight={() => {
-              setHighlightChunkId(null);
-              setHighlightQuote(null);
-            }}
-          />
+          <Suspense
+            fallback={
+              <div className="h-full min-h-[50vh] animate-pulse bg-surface p-8" role="status">
+                <span className="sr-only">Loading extracted document text...</span>
+              </div>
+            }
+          >
+            <DocumentViewer
+              filename={contract.filename}
+              numPages={contract.num_pages}
+              chunks={contract.chunks}
+              currentPage={currentPage}
+              onPageChange={setCurrentPage}
+              zoom={zoom}
+              onZoomChange={setZoom}
+              highlightChunkId={highlightChunkId}
+              highlightQuote={highlightQuote}
+              developerView={developerView}
+              onClearHighlight={() => {
+                setHighlightChunkId(null);
+                setHighlightQuote(null);
+              }}
+            />
+          </Suspense>
         </section>
 
         {/* Right panel: AI Assistant, Clauses & Risks */}
@@ -471,7 +502,11 @@ export function ContractWorkspacePage() {
             mobilePanel === "assistant" ? "flex h-full" : "hidden xl:flex"
           }`}
         >
-          <div className="flex border-b border-hairline bg-surface px-2 pt-2">
+          <div
+            className="flex border-b border-hairline bg-surface px-2 pt-2"
+            role="tablist"
+            aria-label="Contract workspace panels"
+          >
             {(
               [
                 ["qa", "Q&A"],
@@ -482,19 +517,29 @@ export function ContractWorkspacePage() {
               <button
                 key={key}
                 type="button"
+                id={`workspace-tab-${key}`}
+                role="tab"
+                aria-selected={rightTab === key}
+                aria-controls="workspace-tabpanel"
                 onClick={() => setRightTab(key)}
                 className={`border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
                   rightTab === key
                     ? "border-ink bg-white text-ink"
                     : "border-transparent text-muted hover:text-ink"
-                }`}
+                } focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink`}
               >
                 {label}
               </button>
             ))}
           </div>
 
-          <div className="min-h-0 flex-1 overflow-hidden">
+          <div
+            className="min-h-0 flex-1 overflow-hidden"
+            id="workspace-tabpanel"
+            role="tabpanel"
+            aria-labelledby={`workspace-tab-${rightTab}`}
+            tabIndex={0}
+          >
             {rightTab === "qa" && (
               <QaPanel
                 history={history}
@@ -504,6 +549,7 @@ export function ContractWorkspacePage() {
                 developerView={developerView}
                 clauses={review?.clauses ?? []}
                 feedbackCounts={feedbackCounts}
+                streamingAnswer={streamingAnswer}
                 onAsk={handleAsk}
                 onFeedback={handleFeedback}
                 onSelectCitation={handleSelectCitation}

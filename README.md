@@ -16,190 +16,153 @@
 
 Reviewing a contract means finding specific clauses (termination, liability cap, governing law) in long documents, and many small businesses sign without reading them. A generic chatbot over a PDF answers fluently but can invent clauses, cannot show which sentence supports an answer, and has no measured accuracy. DocLens treats contract review as an evidence problem: every claim points to the source text, unsupported answers are rejected, and retrieval quality is measured against expert-labeled data.
 
-## What it does
+## What is real, and what I could not verify
 
-- **Cited Q&A:** ask a question about a contract and get an answer with citations to the exact clauses and pages.
-- **Abstention:** if the contract does not contain the answer, DocLens says so and shows the closest clauses, instead of guessing.
-- **Structured clause extraction:** pulls parties, term, termination, liability cap and governing law into a validated JSON schema.
-- **Risk flags:** marks clauses that match a rubric (for example unlimited liability) with the supporting text beside each flag.
-- **Grounding check:** a second pass verifies each claim in an answer is supported by a cited chunk, and regenerates (at most twice) or abstains.
-- **Evaluation harness:** one command reproduces retrieval, faithfulness, abstention and extraction metrics against a held-out test set.
-
-## Results
-
-Measured on `<N>` hand-checked questions from CUAD and ContractNLI, split by contract. The test split was used only for these numbers. Reproduce with `make eval` (see [Evaluation](#evaluation)).
-
-> Fill every `<...>` below from your own `eval/reports/` output. Do not publish a number you did not measure.
-
-| Metric | Baseline (BM25 only) | Vector only | DocLens (full) | How measured |
-| --- | --- | --- | --- | --- |
-| Retrieval hit-rate@5 | `<x%>` | `<x%>` | `<y%>` | `eval/run_eval.py` |
-| MRR | `<x>` | `<x>` | `<y>` | `eval/run_eval.py` |
-| Faithfulness (claims supported by cited text) | n/a | `<x%>` | `<y%>` | LLM judge calibrated on 20 hand-graded answers |
-| Correct abstention on unanswerable questions | n/a | `<x%>` | `<y%>` | Golden set |
-| Clause extraction F1 | n/a | `<x>` | `<y>` | CUAD labels |
-| p95 latency / cost per query | n/a | `<x s / $x>` | `<y s / $y>` | Langfuse traces |
-
-**Ablation** (one change at a time):
-
-| Configuration | Hit-rate@5 | Faithfulness |
-| --- | --- | --- |
-| Vector-only retrieval | `<x%>` | `<x%>` |
-| + BM25 hybrid with rank fusion | `<x%>` | `<x%>` |
-| + cross-encoder reranker | `<x%>` | `<x%>` |
-| + grounding check and abstention | `<x%>` | `<x%>` |
+- The backend pytest suite currently has 63 passing tests, covering authentication and ownership as well as PDF validation, retrieval, workflows, API behavior, and LLM retry logic. The separate evaluation suite measures retrieval against a small synthetic golden set.
+- In those tests the embedding model, reranker and LLM are **replaced by small fakes**. The real models were **not run** while building this (no access to Hugging Face / Gemini / Groq from the build sandbox). The real model paths use standard library calls, but run `python -m eval.run_eval` yourself before you trust any retrieval number.
+- The sample golden set has 14 questions on one synthetic NDA. It is a smoke test, **not a benchmark**. Build a real one from CUAD / ContractNLI (see "Evaluation").
+- Default Gemini model `gemini-3.8-flash` was listed as free-tier on Google's pricing page when I checked (Dec 2026). The Groq default `llama-3.3-70b-versatile` I could not confirm. Free tiers change: check the provider pages and set the model names in `.env`.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  UI[React app] -->|HTTPS, JWT| API[FastAPI]
-  API --> AUTH[Supabase Auth JWT check]
-  API --> G[LangGraph workflows]
-  G --> LLM[LLM provider via thin adapter]
-  G --> RET[Retriever: BM25 plus Chroma plus reranker]
-  RET --> CH[(ChromaDB)]
-  API --> PG[(Postgres on Supabase)]
-  G --> TR[Langfuse or LangSmith traces]
-  API --> BG[Background task: ingestion and eval jobs]
-  BG --> CH
-  BG --> PG
+    U[Client] -->|Bearer JWT| API[FastAPI]
+    API --> UP[Upload: validate PDF -> PyMuPDF -> clean -> chunk]
+    API --> DB[(SQLite: users and contract ownership)]
+    UP --> DB
+    UP --> MS[(Contract pages, chunks, reviews and Q&A: local JSON)]
+    UP --> CH[(ChromaDB vectors)]
+    UP --> ST[(Original files: local disk)]
+    API --> QA[LangGraph Q&A]
+    API --> RV[LangGraph Review]
+    QA --> EV[find_evidence]
+    RV --> EV
+    EV --> BM[BM25]
+    EV --> VS[Vector search]
+    BM --> RRF[Reciprocal Rank Fusion]
+    VS --> RRF
+    RRF --> RR[Cross-encoder rerank]
+    RR --> TH{score >= threshold?}
+    QA --> LLM[Gemini or Groq]
+    RV --> LLM
 ```
 
-A React app calls a FastAPI backend, which verifies the user's JWT and runs the LangGraph workflows. Uploaded contracts are parsed and split into clause-aware chunks (with page and character offsets) by a background task. Chunk text and ownership live in Postgres; vectors live in ChromaDB. At question time, BM25 and vector retrieval run in parallel, their results are merged and reranked, and only chunks above an evidence threshold reach the LLM. Every run is traced for latency and token cost.
-
-### Question-answering workflow (LangGraph)
+### Q&A graph
 
 ```mermaid
 flowchart TD
-  Q[User question] --> V[validate_input]
-  V -->|flagged| REJ[reject with message]
-  V -->|ok| R[route_query]
-  R --> B[retrieve_bm25]
-  R --> E[retrieve_vector]
-  B --> F[fuse_and_rerank]
-  E --> F
-  F --> G{evidence_gate: score above threshold?}
-  G -->|no| AB[abstain]
-  G -->|yes| GEN[generate_answer]
-  GEN --> GC{grounding_check}
-  GC -->|grounded| FIN[finalize]
-  GC -->|not grounded, attempts under 2| GEN
-  GC -->|not grounded, attempts 2| AB
-  AB --> FIN
-  REJ --> FIN
-  FIN --> OUT[Answer with citations and trace]
+    A[validate_input] --> B[route_query] --> C[retrieve_evidence] --> D{check_evidence}
+    D -- enough evidence --> E[generate_answer]
+    D -- not enough --> X[abstain]
+    E --> F{answer found?}
+    F -- no --> X
+    F -- yes --> G[grounding_check]
+    G -- grounded --> Z[finalize]
+    G -- failed, attempts < 2 --> R[retry_answer] --> E
+    G -- failed, attempts = 2 --> X
+    X --> Z
 ```
+Errors from any node jump straight to `finalize` with `status="error"`. A recursion limit is a second safety net, so the graph can never loop forever.
 
-| Node | Type | Responsibility |
-| --- | --- | --- |
-| `validate_input` | Code | Length limits and a basic prompt-injection screen |
-| `route_query` | Code | Chooses retrieval depth and model size |
-| `retrieve_bm25`, `retrieve_vector` | Code, parallel | Two retrievers over the same chunks |
-| `fuse_and_rerank` | Code plus cross-encoder | Rank fusion, then rerank to top 5 |
-| `evidence_gate` | Code | Abstains when the best score is below a threshold tuned on the dev set |
-| `generate_answer` | LLM | Answers only from the chunks, citing chunk ids |
-| `grounding_check` | LLM | Confirms every claim is supported by a cited chunk |
-| `abstain`, `finalize` | Code | Fixed "not stated in this contract" response; saves the run |
+### Review graph
 
-### Contract review workflow (parallel fan-out)
+`load_contract_chunks` -> (parallel, one task per clause type, using `Send`) `extract_one_clause` -> `validate_clauses` -> `score_risks` -> `assemble_report`
 
-```mermaid
-flowchart LR
-  S[Start review] --> L[load_chunks]
-  L --> X1[extract termination]
-  L --> X2[extract liability cap]
-  L --> X3[extract governing law]
-  L --> X4[extract other clauses]
-  X1 --> VAL[validate and retry once]
-  X2 --> VAL
-  X3 --> VAL
-  X4 --> VAL
-  VAL --> RISK[score_risk by rubric]
-  RISK --> REP[assemble_report]
-```
+It is one workflow with parallel steps, not separate "agents". Most of it is ordinary code. The LLM is used for two things only: reading the clause text, and (for indemnification and non-compete) judging wording.
 
-Retry caps and a graph recursion limit mean no run can loop indefinitely.
+## How "the LLM cannot invent things" is enforced
 
-## Design decisions and trade-offs
+The prompt asks nicely, but the **code** does the enforcing:
 
-| Decision | Why | Alternative I rejected |
-| --- | --- | --- |
-| Hybrid retrieval (BM25 plus vectors) with a reranker | Contract language mixes exact legal terms and paraphrase; the ablation table shows what each step bought | Vector-only, the usual tutorial setup |
-| Abstain when evidence is weak | A confident wrong answer about a contract is worse than "not found" | Always answer |
-| One LangGraph with code nodes and two LLM roles, no multi-agent design | There is one reasoning task; extra agents add latency and cost without accuracy gains | Several cooperating agents |
-| Thresholds tuned on a dev set, frozen for the test set | Prevents tuning to the numbers you report | Hand-picked thresholds |
-| Local embeddings and an LLM adapter with a fallback model | Saves free-tier quota; swapping providers is a config change | Hard-coded provider |
-| Postgres as source of truth, vectors in Chroma | Ownership and text stay consistent; Chroma is simple to run locally | pgvector (kept as the fallback if the host disk is not persistent) |
+1. The LLM only sees chunks that scored above the evidence threshold. If none do, the LLM is not called at all, and the answer is "Not found".
+2. Every citation must have a `chunk_id` that was really retrieved AND a `quote` that appears word for word in that chunk (`rag/quotes.py`). Otherwise it is thrown away.
+3. Page numbers come from our stored chunk data, never from the model.
+4. A second LLM call checks that every claim in the answer is supported by the evidence. On failure the answer is regenerated once, then DocLens abstains.
+5. Extracted clauses must also be verbatim quotes from a retrieved chunk. Invalid ones are retried once, then reported as not found.
+6. Risk flags come from fixed rules (`services/risk_rubric.py`). An LLM-based flag is kept only if its quote is inside the clause. A missing clause is never rated above "low".
+7. Contract text is passed inside `<evidence>` tags, marked as untrusted data, to reduce prompt-injection from text hidden inside a contract. Points 2 and 4 also limit the damage if it still works.
 
-## Tech stack
+## Setup
 
-| Layer | Choice |
-| --- | --- |
-| Backend | Python, FastAPI, Pydantic |
-| AI orchestration | LangChain, LangGraph |
-| LLM | Gemini (free tier) behind an adapter with a fallback model |
-| Retrieval | ChromaDB, rank-bm25, local sentence-transformers embeddings, open-source cross-encoder reranker |
-| Database and auth | PostgreSQL on Supabase, Supabase Auth (JWT), row-level security |
-| Observability | Langfuse or LangSmith |
-| Frontend | React with Vite |
-| Infra | Docker and Docker Compose, `<backend host>`, `<frontend host>` |
-
-## Getting started
-
-**Prerequisites:** Python 3.11+, Node 18+, Docker, a Gemini API key (or another configured provider).
+Requires Python 3.11+.
 
 ```bash
-git clone https://github.com/<your-username>/doclens-contract-review.git
-cd doclens-contract-review
-cp .env.example .env        # then fill in your keys; never commit .env
-docker compose up --build
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r backend/requirements.txt
+
+cp .env.example .env               # then edit .env
+python -c "import secrets; print(secrets.token_urlsafe(32))"   # use this as JWT_SECRET_KEY
 ```
 
-- App: http://localhost:5173
-- API docs: http://localhost:8000/docs
+Edit `.env`: set `JWT_SECRET_KEY`, `GEMINI_API_KEY` (default provider) and/or `GROQ_API_KEY`. To use Groq, set `LLM_PROVIDER=groq`. To use one as a backup for the other, set `LLM_FALLBACK_PROVIDER`. `DOCLENS_API_KEY` is optional and only for legacy clients.
 
-**Without Docker**
+The first run downloads two small models (about 100 MB) from Hugging Face.
+
+### Authentication and SQLite
+
+On startup, DocLens creates `DATA_DIR/doclens.db` with `users` and `contracts` tables if they do not exist. Usernames are stored case-insensitively, passwords are bcrypt hashes, and each contract has a foreign key to its owner. The database file is git-ignored.
+
+Contract metadata and ownership are in SQLite. Extracted pages, chunks, reviews, and Q&A history remain in `DATA_DIR/processed`; original uploads remain in `DATA_DIR/raw`; vectors remain in ChromaDB. The API checks ownership before returning or changing contract data.
 
 ```bash
-cd backend && pip install -r requirements.txt && uvicorn app.main:app --reload
-cd frontend && npm install && npm run dev
+cd backend
+uvicorn app.main:app --reload
+# Interactive docs: http://127.0.0.1:8000/docs
 ```
 
-### Environment variables
+For local experiments only, you can set `DOCLENS_AUTH_DISABLED=true` to bypass authentication. Do not use this setting in a shared or deployed environment.
 
-| Variable | Purpose |
-| --- | --- |
-| `LLM_API_KEY` | Provider API key |
-| `LLM_MODEL`, `LLM_FALLBACK_MODEL` | Primary and fallback model names |
-| `DATABASE_URL` | Postgres connection string |
-| `SUPABASE_URL`, `SUPABASE_JWT_SECRET` | Auth verification |
+### Try it
 
-See `.env.example` for the full list.
+```bash
+# Sign up once and copy the returned access_token into TOKEN.
+curl -X POST -H "Content-Type: application/json" \
+  -d '{"username":"alice","password":"a-long-password"}' \
+  http://127.0.0.1:8000/auth/signup
 
-## API
+TOKEN="your access token"
 
-All endpoints except `/health` require a valid JWT.
+# 1. Upload PDF or TXT (returns contract_id)
+curl -H "Authorization: Bearer $TOKEN" -F "file=@my_contract.pdf" http://127.0.0.1:8000/contracts/upload
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| POST | `/contracts` | Upload a contract and start ingestion |
-| GET | `/contracts`, `/contracts/{id}` | List contracts; detail and ingestion status |
-| DELETE | `/contracts/{id}` | Delete the contract, its chunks and vectors |
-| POST | `/contracts/{id}/ask` | Cited Q&A, streamed over SSE |
-| POST, GET | `/contracts/{id}/review` | Start the review graph; fetch clauses and risk flags |
-| POST, GET | `/evals`, `/evals/{id}` | Start an evaluation run; fetch metrics |
+# 2. See chunk metadata (add ?include_text=true to see the text)
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/contracts/<contract_id>
 
-Interactive docs are at `/docs` when the backend is running.
+# 3. Ask a question
+curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"question": "Which law governs this contract?"}' \
+  http://127.0.0.1:8000/contracts/<contract_id>/ask
 
-## Data
+# 3b. Read Q&A history for this contract
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/contracts/<contract_id>/questions
 
-| Dataset | Source | License | Used for |
-| --- | --- | --- | --- |
-| CUAD v1 (510 commercial contracts, 13,000+ expert labels, 41 clause categories) | [Hugging Face](https://huggingface.co/datasets/theatticusproject/cuad), [GitHub](https://github.com/TheAtticusProject/cuad/) | CC BY 4.0 | Retrieval hit-rate, clause extraction F1, unanswerable questions |
-| ContractNLI (607 NDAs, 17 fixed hypotheses) | [Stanford NLP](https://stanfordnlp.github.io/contract-nli) | Creative Commons plus Hitachi terms of use (read the download page) | Abstention and faithfulness tests, evidence-span ground truth |
+# 4. Run the clause review, then read it again later
+curl -X POST -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/contracts/<contract_id>/review
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/contracts/<contract_id>/review
 
-Datasets are **not** stored in this repo. Run `python eval/datasets/prepare_cuad.py` to download and prepare them. Any question wording I paraphrased or generated is marked `source: generated` in the golden set and reported separately.
+# 5. Delete everything stored for this contract
+curl -X DELETE -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/contracts/<contract_id>
+```
+
+Asking "what does page 3 say about X?" makes the Q&A graph call `page_fetch_tool`. Asking for a "summary" uses `contract_summary_tool` if a review exists.
+
+### Docker
+
+```bash
+docker build -t doclens .
+docker run -p 8000:8000 --env-file .env \
+  -v doclens_data:/app/data -v doclens_chroma:/app/chroma_db doclens
+```
+`.env` is excluded from the image by `.dockerignore`; secrets are only passed at run time.
+
+## Tests
+
+```bash
+cd backend && python -m pytest -q      # app tests (no internet or API keys needed)
+cd .. && python -m pytest eval -q      # metric tests and golden-set checks
+```
 
 ## Evaluation
 
@@ -211,62 +174,70 @@ Datasets are **not** stored in this repo. Run `python eval/datasets/prepare_cuad
 ## Testing
 
 ```bash
-pytest backend/tests
+python -m eval.run_eval                     # Hit Rate@K, Recall@K, MRR for vector / bm25 / hybrid / hybrid+rerank, plus abstention
+python -m eval.run_eval --extraction --limit 10   # also clause-extraction scores (uses your LLM quota)
 ```
 
-Covers every graph branch (reject, abstain, regenerate, finalize, fallback model) with a scripted fake LLM, API and permission checks (another user's contract returns 403 or 404), and tool failure handling.
+Each run saves `eval/reports/<time>.json` with the settings, model names and a hash of the dataset, so results can be reproduced.
 
-## Security and privacy
+**What is measured**
+- Retrieval: Hit Rate@1/3/5, Recall@1/3/5, MRR@5. A chunk counts as relevant if it contains (most of) a gold evidence span.
+- Abstention: share of unanswerable questions where DocLens abstains, and share of answerable questions wrongly refused, at the configured threshold and at nine other thresholds.
+- Extraction (optional): clause found / not found precision, recall, F1, and word-overlap F1 against the gold span. Reported separately from retrieval.
 
-- Secrets live only in environment variables; `.env` is git-ignored.
-- JWT authentication, per-user data isolation, and a `user_id` filter on every database and Chroma query.
-- Contract text is treated as untrusted data: delimited in prompts, no side-effect tools, output validated against schemas.
-- Contract text is never written to logs.
-- **Do not upload confidential contracts while using a free LLM tier.** Provider terms for free tiers may allow prompts to be used to improve products; I developed and tested only on public contracts.
-- A delete endpoint removes the contract text and its vectors.
+**Building a real golden set**
+1. Download CUAD (`CUAD_v1.json`) and the ContractNLI split files yourself. They are not stored in this repo.
+2. `python eval/datasets/prepare_cuad.py --input CUAD_v1.json`
+   `python eval/datasets/prepare_contractnli.py --input dev.json --split dev`
+   The two formats differ, so there are two scripts. Both write candidates with `verified: false` into `eval/datasets/generated/` (git-ignored).
+3. Read every candidate, check that its `gold_spans` are right, and copy approved ones into `golden_set.jsonl` with `verified: true`. The runner ignores unverified items.
+4. **Avoid leakage**: CUAD is split by contract (hash of the title), never by question. Tune `EVIDENCE_THRESHOLD` and chunk size on `dev` only. Run `--split test` once at the end.
+5. CUAD has no labels for indemnification, confidentiality or payment terms. Use ContractNLI for confidentiality-style questions and label the rest yourself.
 
-## Limitations and failure analysis
+The default `EVIDENCE_THRESHOLD=0.30` is a starting guess. Use the threshold sweep in the report to choose a value on your dev set. Do not write a metric on your resume until you have run this yourself.
 
-- Labels come from US commercial contracts and NDAs, so results do not automatically transfer to Indian rental or employment contracts.
-- The golden set is small (`<N>` questions), which limits statistical confidence; the LLM judge has its own bias, which is why it was calibrated by hand.
-- Known failure: `<one concrete example of a question it gets wrong, and the likely cause>`.
-- Free-tier operation means rate limits, cold starts, and a Supabase project that pauses when inactive.
-- Scanned (image-only) contracts are not supported yet.
+## Security checklist
 
-## Roadmap
+| Risk | What the code does |
+| --- | --- |
+| Unauthorised access | Expiring JWT bearer tokens on protected endpoints; passwords are bcrypt hashes; optional constant-time legacy API-key check; `DOCLENS_AUTH_DISABLED=true` is only for local experiments |
+| Hostile uploads | Checks `%PDF-` content (not file name), size limit read in a bounded way, page limit, password-protected and text-less PDFs rejected; file name is sanitised and never used as a path |
+| Path traversal | Contract ids must match `^[a-f0-9]{32}$` in URLs, tools and the storage layer |
+| Leaking secrets | Keys only from environment; `.env` is git-ignored and docker-ignored; settings object prints as hidden; errors and logs show only the error type, never messages that could contain keys or contract text |
+| Contract text in logs | Not logged anywhere |
+| Cross-user leakage | SQLite associates every contract with a user; contract, review, and Q&A endpoints check ownership before access; vector search filters on `contract_id` |
+| Prompt injection | Contract text is wrapped as untrusted data; answers must be verbatim-quoted; claims are fact-checked |
+| LLM rate limits / outages | Retry with 1s, 2s, 4s waits on 429/5xx/timeouts, optional second provider, clear 503 to the caller |
+| Runaway workflows | Max 2 answer attempts, recursion limit, limited concurrency for parallel extraction |
+| Container | Non-root user, no secrets in image |
+| Telemetry | ChromaDB telemetry disabled |
 
-- [ ] OCR for scanned contracts
-- [ ] Multi-contract comparison against a standard template
-- [ ] India-specific contract set, labeled and evaluated separately
-- [ ] Optional human review step for risk flags
+**Not covered (by design, for this project's scope)**: no password reset or email verification; legacy API-key clients share one compatibility account; no request rate limiting (put the API behind a reverse proxy for that); local files are not encrypted by the app; contracts are sent to Google / Groq for answering, so do not upload documents you are not allowed to share with them. Free tiers may use your prompts to improve their products. Check their terms.
 
-## Project structure
+## Project layout
 
-```text
-doclens-contract-review/
-  backend/
-    app/
-      api/        routers: contracts, qa, review, evals
-      core/       config, security, logging
-      db/         models, session, migrations
-      rag/        loaders, chunking, embeddings, retriever, rerank
-      graphs/     qa_graph, review_graph, state
-      llm/        adapter (provider plus fallback), structured output
-      prompts/    versioned prompt files
-      tools/      clause lookup
-      schemas/    Pydantic request, response and clause models
-    tests/        unit, integration, graph
-  eval/           dataset scripts, golden set, metrics, reports
-  frontend/       React app
-  docs/           architecture, evaluation results, diagrams
+```
+backend/app/
+  main.py                FastAPI app, /health, error handling
+  api/                   contracts.py, qa.py, review.py (thin: validate, call, map errors)
+  core/                  config.py (all settings), security.py (API key)
+  schemas/               Pydantic shapes (contract, question, clauses)
+  services/              pdf_service, contract_service, risk_rubric
+  rag/                   loaders, chunking, embeddings, vector_store, bm25_retriever,
+                         retriever (hybrid + RRF), reranker, evidence, quotes
+  llm/                   adapter (Gemini/Groq, retries, fallback), prompts
+  graphs/                state, qa_graph, review_graph
+  tools/                 clause_lookup, page_fetch, contract_summary, runner
+  storage/               database (SQLite users/ownership), metadata_store (contract artifacts)
+eval/                    metrics, run_eval, datasets/ (golden set + prepare scripts), reports/
 ```
 
-## License and attribution
+## Decisions worth explaining in an interview
 
-Code: MIT (see [LICENSE](LICENSE)). Datasets keep their own licenses. CUAD is CC BY 4.0: Hendrycks, Burns, Chen and Ball, "CUAD: An Expert-Annotated NLP Dataset for Legal Contract Review" (NeurIPS 2021). ContractNLI: Koreeda and Manning (Findings of EMNLP 2021).
-
-## Author
-
-**Jeet Dave**, B.Tech Computer Science | [LinkedIn](<your-linkedin-url>) | [Email](mailto:<your-email>)
-
-> DocLens is a decision aid, not legal advice.
+- **Why hybrid search?** BM25 finds exact legal words ("indemnify", "Delaware"); embeddings find paraphrases. RRF merges the two rankings using only ranks, so their different score scales do not matter.
+- **Why rerank?** The cross-encoder reads question and chunk together, which is more accurate than comparing two separate vectors, but too slow for every chunk, so it only sees the top 20 candidates.
+- **Why is the evidence threshold applied after reranking?** Raw BM25 and RRF scores are not comparable across questions. The reranker score (0 to 1) is a steadier signal.
+- **Why does the clause lookup keep low-scoring chunks?** Its query is a keyword list, not a question, so reranker scores are less reliable there. The extraction step and its verbatim-quote check decide found / not found instead.
+- **Why are tools called by the graph and not chosen by the LLM?** Which tool to use is decided by simple rules (a "page N" in the question, a request for a summary). That is predictable and cannot be steered by text hidden in a contract. The tools still have names, schemas and validated inputs, so they could be handed to an LLM later.
+- **Why does a chunk never cross a page?** So that page references are always exact.
+- **Why a metadata store class?** Only `storage/metadata_store.py` knows about the folder layout. A database version needs the same method names.

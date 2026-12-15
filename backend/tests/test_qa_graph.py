@@ -193,6 +193,58 @@ def test_ask_endpoint_maps_statuses(monkeypatch, contract_id):
     assert client.post("/contracts/" + "b" * 32 + "/ask", json={"question": "valid question"}).status_code == 404
 
 
+def test_ask_stream_emits_answer_grounding_and_final_response(monkeypatch, contract_id):
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    client = TestClient(app)
+    chunk_id = find_governing_chunk_id(contract_id)
+    monkeypatch.setattr(qa_graph, "ask_structured", FakeLLM([answer_with(chunk_id), grounded(True)]))
+
+    response = client.post(
+        f"/contracts/{contract_id}/ask/stream",
+        json={"question": "Which law governs this agreement?"},
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    events = [part for part in response.text.split("\n\n") if part.strip()]
+    names = [part.splitlines()[0].removeprefix("event: ") for part in events]
+    assert "answer_delta" in names
+    assert "grounding_result" in names
+    assert names[-1] == "qa_result"
+    assert '"grounded": true' in events[names.index("grounding_result")]
+    assert '"status": "answered"' in events[-1]
+
+
+def test_ask_stream_resets_a_rejected_attempt_before_retry(monkeypatch, contract_id):
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    client = TestClient(app)
+    chunk_id = find_governing_chunk_id(contract_id)
+    monkeypatch.setattr(
+        qa_graph,
+        "ask_structured",
+        FakeLLM([
+            answer_with(chunk_id, quote="This quote is not in the chunk"),
+            answer_with(chunk_id),
+            grounded(True),
+        ]),
+    )
+
+    response = client.post(
+        f"/contracts/{contract_id}/ask/stream",
+        json={"question": "Which law governs this agreement?"},
+    )
+
+    events = [part for part in response.text.split("\n\n") if part.strip()]
+    names = [part.splitlines()[0].removeprefix("event: ") for part in events]
+    assert response.status_code == 200
+    assert names.index("answer_reset") > names.index("grounding_result")
+    assert names[-1] == "qa_result"
+
+
 def test_qa_history_is_saved_and_returned(monkeypatch, contract_id):
     from fastapi.testclient import TestClient
     from app.main import app

@@ -8,6 +8,8 @@ import logging
 import re
 import threading
 import time
+from contextvars import ContextVar
+from typing import Callable
 
 from langgraph.errors import GraphRecursionError
 from langgraph.graph import END, START, StateGraph
@@ -28,6 +30,14 @@ from app.tools.runner import run_tool
 logger = logging.getLogger("doclens.qa")
 
 NOT_FOUND_TEXT = "Not found in the document."
+_answer_chunk_callback: ContextVar[Callable[[str, int], None] | None] = ContextVar(
+    "doclens_answer_chunk_callback",
+    default=None,
+)
+_grounding_callback: ContextVar[Callable[[bool], None] | None] = ContextVar(
+    "doclens_grounding_callback",
+    default=None,
+)
 
 
 # ---------------------------------------------------------------- helpers
@@ -194,6 +204,9 @@ def generate_answer(state: QAState) -> dict:
         return {"attempts": attempts, **error_update("llm_unavailable", str(error))}
 
     answer = result.answer.strip()
+    stream_answer = _answer_chunk_callback.get()
+    if answer and stream_answer:
+        stream_answer(answer, attempts)
     return {
         "attempts": attempts,
         "answer": answer,
@@ -208,6 +221,9 @@ def grounding_check(state: QAState) -> dict:
     # Step 1 (no LLM): every citation must be a real quote from a retrieved chunk
     verified = verify_citations(state.get("raw_citations", []), chunks)
     if not verified:
+        grounding_callback = _grounding_callback.get()
+        if grounding_callback:
+            grounding_callback(False)
         return {"grounded": False, "citations": [],
                 "feedback": "Your citations were missing, or the quotes were not copied exactly from the evidence."}
 
@@ -221,7 +237,13 @@ def grounding_check(state: QAState) -> dict:
         return error_update("llm_unavailable", str(error))
 
     if check.supported:
+        grounding_callback = _grounding_callback.get()
+        if grounding_callback:
+            grounding_callback(True)
         return {"grounded": True, "citations": verified, "feedback": ""}
+    grounding_callback = _grounding_callback.get()
+    if grounding_callback:
+        grounding_callback(False)
     claims = "; ".join(check.unsupported_claims)[:500]
     return {"grounded": False, "citations": [],
             "feedback": f"These claims are not supported by the evidence: {claims}. Remove them."}
@@ -354,7 +376,12 @@ _compiled_graph = None
 _graph_lock = threading.Lock()
 
 
-def run_qa(question: str, contract_id: str) -> dict:
+def run_qa(
+    question: str,
+    contract_id: str,
+    on_answer_chunk: Callable[[str, int], None] | None = None,
+    on_grounding: Callable[[bool], None] | None = None,
+) -> dict:
     """Run the workflow and return the final state."""
     global _compiled_graph
     with _graph_lock:
@@ -362,6 +389,8 @@ def run_qa(question: str, contract_id: str) -> dict:
             _compiled_graph = build_qa_graph()
 
     start_usage_tracking()
+    answer_callback_token = _answer_chunk_callback.set(on_answer_chunk)
+    grounding_callback_token = _grounding_callback.set(on_grounding)
     start_state = {
         "question": question,
         "contract_id": contract_id,
@@ -378,3 +407,6 @@ def run_qa(question: str, contract_id: str) -> dict:
         logger.error("QA graph hit the recursion limit")
         return {**start_state, **error_update("internal", "The workflow did not finish."),
                 "answer": "", "citations": [], "grounded": False, "token_usage": get_usage_tracking()}
+    finally:
+        _answer_chunk_callback.reset(answer_callback_token)
+        _grounding_callback.reset(grounding_callback_token)

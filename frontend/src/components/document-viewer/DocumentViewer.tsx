@@ -167,7 +167,7 @@ export function DocumentViewer({
 
       {/* Active evidence banner */}
       {(highlightChunkId || highlightQuote) && (
-        <div className="flex items-center justify-between gap-3 border-b border-hairline bg-lime/20 px-4 py-2 text-xs text-ink">
+        <div className="flex items-center justify-between gap-3 border-b border-hairline bg-surface px-4 py-2 text-xs text-ink">
           <div className="truncate">
             <span className="font-medium">Selected evidence:</span>{" "}
             {highlightQuote ? `"${highlightQuote.slice(0, 110)}${highlightQuote.length > 110 ? "..." : ""}"` : highlightChunkId}

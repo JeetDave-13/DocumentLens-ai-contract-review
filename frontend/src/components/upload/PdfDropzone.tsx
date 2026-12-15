@@ -67,7 +67,7 @@ export function PdfDropzone({ onSuccess }: PdfDropzoneProps) {
         handleUpload(acceptedFiles[0]);
       }
     },
-    [handleUpload, maxBytes]
+    [handleUpload]
   );
 
   const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
