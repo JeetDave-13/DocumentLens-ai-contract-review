@@ -148,15 +148,15 @@ export function LandingPage() {
           <div className="lg:col-span-6">
             <div className="rounded-[6px] border border-hairline bg-surface p-4 sm:p-5">
               <div className="flex items-center justify-between border-b border-hairline pb-3 text-xs text-muted">
-                <span className="font-medium text-ink">Sample NDA Workspace Preview</span>
-                <span>Page 2 of 4</span>
+                <span className="font-medium text-ink">Illustrative workspace preview</span>
+                <span>Example content</span>
               </div>
 
               <div className="mt-4 grid gap-4 sm:grid-cols-12">
                 {/* Contract document excerpt */}
                 <div className="rounded-[4px] border border-hairline bg-white p-4 sm:col-span-7">
                   <div className="mb-2 text-[11px] font-medium uppercase tracking-wider text-muted">
-                    Contract Text (Page 2)
+                    Contract Text
                   </div>
                   <p className="text-xs leading-relaxed text-muted">
                     5. Termination. Either party may terminate this Agreement at any time by giving thirty (30) days written notice to the other party.
@@ -188,7 +188,7 @@ export function LandingPage() {
                       Capped at USD 50,000 per party.
                     </p>
                     <div className="mt-2 border-t border-hairline pt-2 font-mono text-[10px] text-muted">
-                      Page 2 · chunk_p2_c4
+                      Example evidence excerpt
                     </div>
                   </div>
 

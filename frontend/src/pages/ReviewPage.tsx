@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { AlertCircle, ArrowLeft, Loader2, Play } from "lucide-react";
+import { ArrowLeft, Loader2, Play } from "lucide-react";
 import { ClauseExplorer } from "../components/clauses/ClauseExplorer";
 import { AppLayout } from "../components/layout/AppLayout";
+import { StatusToast } from "../components/common/StatusToast";
 import { RiskReviewPanel } from "../components/review/RiskReviewPanel";
 import { getContractDetail, getReview, runReview } from "../services/contractService";
 import type { ContractDetail, ExtractedClause, ReviewReport, RiskFlag } from "../types/contract";
@@ -16,7 +17,8 @@ export function ReviewPage() {
   const [report, setReport] = useState<ReviewReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Error | null>(null);
+  const [developerView, setDeveloperView] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -31,7 +33,7 @@ export function ReviewPage() {
       })
       .catch((err) => {
         if (!active) return;
-        setError(err instanceof Error ? err.message : "Could not load review report.");
+        setError(err instanceof Error ? err : new Error("Could not load review report."));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -49,7 +51,7 @@ export function ReviewPage() {
       const next = await runReview(contractId);
       setReport(next);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to run contract review.");
+      setError(err instanceof Error ? err : new Error("Failed to run contract review."));
     } finally {
       setRunning(false);
     }
@@ -96,13 +98,11 @@ export function ReviewPage() {
           Loading review report...
         </div>
       ) : error ? (
-        <div className="p-1 text-sm text-muted" role="alert">
-          <div className="flex items-center gap-2 font-medium">
-            <AlertCircle className="h-4 w-4" />
-            Error loading review
-          </div>
-          <p className="mt-1 text-xs">{error}</p>
-        </div>
+        <StatusToast
+          error={error}
+          title="Could not load the review report"
+          onRetry={() => window.location.reload()}
+        />
       ) : !report ? (
         <div className="rounded-[6px] border border-hairline bg-white p-10 text-center">
           <h2 className="font-serif text-3xl text-ink">No review generated yet</h2>
@@ -128,7 +128,7 @@ export function ReviewPage() {
                 </h2>
                 <p className="mt-1 text-xs text-muted">
                   Generated {formatDateTime(report.generated_at)}
-                  {report.token_usage?.total_tokens > 0 &&
+                  {developerView && report.token_usage?.total_tokens > 0 &&
                     ` · ${report.token_usage.total_tokens} tokens across ${report.token_usage.llm_calls} model calls`}
                 </p>
               </div>
@@ -165,14 +165,33 @@ export function ReviewPage() {
 
           {/* Risk Review */}
           <section className="space-y-3">
-            <h3 className="text-base font-medium text-ink">Potential Risks &amp; Limitations</h3>
-            <RiskReviewPanel report={report} onSelectFlag={handleSelectFlag} />
+            <h3 className="text-base font-medium text-ink">Missing-clause notices &amp; risk findings</h3>
+            <RiskReviewPanel
+              report={report}
+              developerView={developerView}
+              onSelectFlag={handleSelectFlag}
+            />
           </section>
 
           {/* Extracted Clauses */}
           <section className="space-y-3">
-            <h3 className="text-base font-medium text-ink">Extracted Clauses</h3>
-            <ClauseExplorer clauses={report.clauses} onSelectClause={handleSelectClause} />
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="text-base font-medium text-ink">Extracted Clauses</h3>
+              <label className="inline-flex items-center gap-2 text-xs text-muted">
+                <input
+                  type="checkbox"
+                  checked={developerView}
+                  onChange={(event) => setDeveloperView(event.target.checked)}
+                  className="h-3.5 w-3.5 accent-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                />
+                Developer view
+              </label>
+            </div>
+            <ClauseExplorer
+              clauses={report.clauses}
+              developerView={developerView}
+              onSelectClause={handleSelectClause}
+            />
           </section>
         </div>
       )}

@@ -1,10 +1,11 @@
 import { useCallback, useState } from "react";
 import { useDropzone, type FileRejection } from "react-dropzone";
-import { AlertCircle, CheckCircle2, FileText, Loader2, Upload } from "lucide-react";
+import { CheckCircle2, FileText, Loader2, Upload } from "lucide-react";
 import { MAX_UPLOAD_MB } from "../../services/api";
+import { StatusToast } from "../common/StatusToast";
 import { uploadContract } from "../../services/contractService";
 import type { ContractInfo } from "../../types/contract";
-import { formatFileSize } from "../../utils/format";
+import { formatCount, formatFileSize } from "../../utils/format";
 import { StatusText } from "../common/StatusText";
 
 interface PdfDropzoneProps {
@@ -15,7 +16,7 @@ export function PdfDropzone({ onSuccess }: PdfDropzoneProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [progress, setProgress] = useState(0);
   const [stage, setStage] = useState<"idle" | "uploading" | "processing" | "done" | "error">("idle");
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<Error | null>(null);
   const [uploadedInfo, setUploadedInfo] = useState<ContractInfo | null>(null);
 
   const maxBytes = MAX_UPLOAD_MB * 1024 * 1024;
@@ -23,7 +24,7 @@ export function PdfDropzone({ onSuccess }: PdfDropzoneProps) {
   const handleUpload = useCallback(
     async (file: File) => {
       setSelectedFile(file);
-      setErrorMessage(null);
+      setUploadError(null);
       setUploadedInfo(null);
       setProgress(0);
       setStage("uploading");
@@ -40,7 +41,7 @@ export function PdfDropzone({ onSuccess }: PdfDropzoneProps) {
         onSuccess(info);
       } catch (err) {
         setStage("error");
-        setErrorMessage(err instanceof Error ? err.message : "Upload failed.");
+        setUploadError(err instanceof Error ? err : new Error("Upload failed."));
       }
     },
     [onSuccess]
@@ -49,13 +50,14 @@ export function PdfDropzone({ onSuccess }: PdfDropzoneProps) {
   const onDrop = useCallback(
     (acceptedFiles: File[], rejections: FileRejection[]) => {
       if (rejections.length > 0) {
+        setSelectedFile(null);
         const firstError = rejections[0].errors[0];
         if (firstError?.code === "file-too-large") {
-          setErrorMessage(`File exceeds the ${MAX_UPLOAD_MB} MB upload limit.`);
+          setUploadError(new Error(`File exceeds the ${MAX_UPLOAD_MB} MB upload limit.`));
         } else if (firstError?.code === "file-invalid-type") {
-          setErrorMessage("Only PDF files (.pdf) are accepted.");
+          setUploadError(new Error("Only PDF files (.pdf) are accepted."));
         } else {
-          setErrorMessage(firstError?.message || "Invalid file selected.");
+          setUploadError(new Error(firstError?.message || "Invalid file selected."));
         }
         setStage("error");
         return;
@@ -133,14 +135,13 @@ export function PdfDropzone({ onSuccess }: PdfDropzoneProps) {
         </div>
       )}
 
-      {stage === "error" && errorMessage && (
-        <div className="flex items-start gap-2.5 p-1 text-sm text-muted" role="alert">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          <div>
-            <p className="font-medium">Upload could not be completed</p>
-            <p className="mt-0.5 text-xs">{errorMessage}</p>
-          </div>
-        </div>
+      {stage === "error" && uploadError && (
+        <StatusToast
+          error={uploadError}
+          title="Upload could not be completed"
+          onRetry={selectedFile ? () => handleUpload(selectedFile) : undefined}
+          retryLabel="Retry upload"
+        />
       )}
 
       {stage === "done" && uploadedInfo && (
@@ -149,14 +150,14 @@ export function PdfDropzone({ onSuccess }: PdfDropzoneProps) {
           <div>
             <p>
               <StatusText
-                reason={`${uploadedInfo.num_pages} pages, ${uploadedInfo.num_chunks} indexed chunks, and ${uploadedInfo.num_characters.toLocaleString()} characters were extracted.`}
+                reason={`${formatCount(uploadedInfo.num_pages, "page")}, ${formatCount(uploadedInfo.num_chunks, "indexed chunk")} were extracted and indexed.`}
               >
                 {uploadedInfo.filename} processed
               </StatusText>
             </p>
             <p className="mt-0.5 text-xs">
-              {uploadedInfo.num_pages} pages, {uploadedInfo.num_chunks} indexed chunks,{" "}
-              {uploadedInfo.num_characters.toLocaleString()} characters extracted.
+              {formatCount(uploadedInfo.num_pages, "page")}, {formatCount(uploadedInfo.num_chunks, "indexed chunk")},{" "}
+              PDF text extracted and indexed.
             </p>
           </div>
         </div>

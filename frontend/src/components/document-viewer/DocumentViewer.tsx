@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { ChevronLeft, ChevronRight, FileText, X, ZoomIn, ZoomOut } from "lucide-react";
 import type { ChunkInfo } from "../../types/contract";
-import { groupChunksByPage } from "../../utils/format";
+import { groupChunksByPage, normalizeTextForDisplay } from "../../utils/format";
 
 interface DocumentViewerProps {
   filename: string;
@@ -13,6 +13,7 @@ interface DocumentViewerProps {
   onZoomChange: (zoom: number) => void;
   highlightChunkId: string | null;
   highlightQuote: string | null;
+  developerView: boolean;
   onClearHighlight: () => void;
 }
 
@@ -43,28 +44,41 @@ function normalizeWithOffsets(value: string) {
   return { normalized, offsets };
 }
 
-function renderHighlightedText(text: string, quote: string | null) {
+function renderHighlightedText(
+  originalText: string,
+  displayText: ReturnType<typeof normalizeTextForDisplay>,
+  quote: string | null
+) {
   if (!quote || quote.trim().length < 6) {
-    return text;
+    return displayText.text;
   }
-  const source = normalizeWithOffsets(text);
+  const source = normalizeWithOffsets(originalText);
   const target = normalizeWithOffsets(quote.trim()).normalized;
   const matchIndex = source.normalized.indexOf(target);
   if (matchIndex !== -1) {
     const start = source.offsets[matchIndex];
     const end = source.offsets[matchIndex + target.length - 1] + 1;
+    const displayStart = displayText.sourceOffsets.findIndex(
+      (offset, index) => offset >= start && displayText.text[index] !== "\n"
+    );
+    const displayEndIndex = displayText.sourceOffsets.findIndex(
+      (offset, index) => index > displayStart && offset >= end
+    );
+    const displayEnd = displayEndIndex === -1 ? displayText.text.length : displayEndIndex;
+    if (displayStart === -1) return displayText.text;
+
     return (
       <>
-        {text.slice(0, start)}
+        {displayText.text.slice(0, displayStart)}
         <mark className="bg-transparent text-inherit underline decoration-[#9CA3AF] decoration-1 underline-offset-2">
-          {text.slice(start, end)}
+          {displayText.text.slice(displayStart, displayEnd)}
         </mark>
-        {text.slice(end)}
+        {displayText.text.slice(displayEnd)}
       </>
     );
   }
 
-  return text;
+  return displayText.text;
 }
 
 export function DocumentViewer({
@@ -77,6 +91,7 @@ export function DocumentViewer({
   onZoomChange,
   highlightChunkId,
   highlightQuote,
+  developerView,
   onClearHighlight,
 }: DocumentViewerProps) {
   const pageGroups = useMemo(() => groupChunksByPage(chunks), [chunks]);
@@ -188,20 +203,23 @@ export function DocumentViewer({
               {activePageGroup.chunks.map((chunk) => {
                 const isHighlighted = highlightChunkId === chunk.chunk_id;
                 const text = chunk.text || "";
+                const displayText = normalizeTextForDisplay(text);
                 return (
                   <div
                     key={chunk.chunk_id}
                     ref={isHighlighted ? highlightRef : null}
                     className="rounded-[4px] border border-transparent p-3 transition-colors duration-150 hover:border-hairline"
                   >
-                    <div className="mb-1.5 flex items-center justify-between text-[11px] text-muted">
-                      <span className="font-mono">{chunk.chunk_id}</span>
-                      <span>
-                        Chunk {chunk.chunk_index + 1} · {chunk.char_count} chars
-                      </span>
-                    </div>
+                    {developerView && (
+                      <div className="mb-1.5 flex items-center justify-between text-[11px] text-muted">
+                        <span className="font-mono">{chunk.chunk_id}</span>
+                        <span>
+                          Chunk {chunk.chunk_index + 1} · {chunk.char_count} chars
+                        </span>
+                      </div>
+                    )}
                     <p className="whitespace-pre-wrap text-[0.92em] leading-relaxed text-ink">
-                      {highlightQuote ? renderHighlightedText(text, highlightQuote) : text}
+                      {renderHighlightedText(text, displayText, highlightQuote)}
                     </p>
                   </div>
                 );

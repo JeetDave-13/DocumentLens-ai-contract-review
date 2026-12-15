@@ -6,7 +6,7 @@ import type { DashboardContractItem } from "../types/contract";
 export function useContracts() {
   const [contracts, setContracts] = useState<DashboardContractItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Error | null>(null);
   const [authError, setAuthError] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -20,21 +20,27 @@ export function useContracts() {
         stored.map(async (contract): Promise<DashboardContractItem> => {
           let reviewStatus: DashboardContractItem["review_status"] = "pending";
           let riskCount = 0;
+          let anyClauseFound: boolean | null = null;
 
           try {
             const report = await getReview(contract.contract_id);
             if (report) {
               reviewStatus = "reviewed";
               riskCount = report.risk_flags.length;
+              anyClauseFound = report.any_clause_found ?? report.clauses.some((clause) => clause.found);
             }
-          } catch {
+          } catch (reviewError) {
             reviewStatus = "unavailable";
+            if (reviewError instanceof ApiError && reviewError.status === 429) {
+              setError(reviewError);
+            }
           }
 
           return {
             ...contract,
             review_status: reviewStatus,
             risk_count: riskCount,
+            review_any_clause_found: anyClauseFound,
           };
         })
       );
@@ -43,11 +49,11 @@ export function useContracts() {
       setContracts([]);
       if (err instanceof ApiError && err.status === 401) {
         setAuthError(true);
-        setError("Your session has expired. Sign in again to access your contracts.");
+        setError(new ApiError(401, "Your session has expired. Sign in again to access your contracts."));
       } else if (err instanceof ApiError) {
-        setError(err.message);
+        setError(err);
       } else {
-        setError("Unable to load contracts from the DocLens backend.");
+        setError(new Error("Unable to load contracts from the DocLens backend."));
       }
     } finally {
       setLoading(false);

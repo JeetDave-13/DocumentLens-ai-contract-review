@@ -96,6 +96,7 @@ export interface ReviewReport {
   generated_at: string;
   clauses: ExtractedClause[];
   risk_flags: RiskFlag[];
+  any_clause_found: boolean;
   warnings: string[];
   token_usage: TokenUsage;
   disclaimer: string;
@@ -106,4 +107,5 @@ export type ClauseAssessmentStatus = "found" | "not_found" | "not_assessed";
 export interface DashboardContractItem extends ContractInfo {
   review_status: "reviewed" | "pending" | "unavailable";
   risk_count: number;
+  review_any_clause_found: boolean | null;
 }

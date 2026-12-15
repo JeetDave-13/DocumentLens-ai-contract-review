@@ -1,14 +1,15 @@
 import { ArrowUpRight } from "lucide-react";
 import type { ExtractedClause } from "../../types/contract";
-import { formatClauseTitle, getClauseAssessmentStatus } from "../../utils/format";
+import { formatClauseTitle, getClauseAssessmentStatus, normalizeTextForDisplay } from "../../utils/format";
 import { ClauseStatusText } from "../common/StatusText";
 
 interface ClauseExplorerProps {
   clauses: ExtractedClause[];
+  developerView?: boolean;
   onSelectClause: (clause: ExtractedClause) => void;
 }
 
-export function ClauseExplorer({ clauses, onSelectClause }: ClauseExplorerProps) {
+export function ClauseExplorer({ clauses, developerView = false, onSelectClause }: ClauseExplorerProps) {
   if (clauses.length === 0) {
     return (
       <div className="rounded-[6px] border border-hairline bg-white p-6 text-sm text-muted">
@@ -57,10 +58,12 @@ export function ClauseExplorer({ clauses, onSelectClause }: ClauseExplorerProps)
                   <td className="max-w-md px-4 py-3.5 text-xs leading-relaxed text-ink">
                     {clause.found ? (
                       <div>
-                        <p>"{clause.clause_text}"</p>
-                        {clause.evidence_chunk_id && (
+                        <p className="whitespace-pre-line">
+                          "{normalizeTextForDisplay(clause.clause_text).text}"
+                        </p>
+                        {developerView && clause.evidence_chunk_id && (
                           <p className="mt-1 font-mono text-[11px] text-muted">
-                            {clause.evidence_chunk_id} · confidence {Math.round(clause.confidence * 100)}%
+                            {clause.evidence_chunk_id}
                           </p>
                         )}
                       </div>

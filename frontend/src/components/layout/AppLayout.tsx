@@ -1,8 +1,9 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { FileText, KeyRound, LayoutGrid, Menu, Upload, X } from "lucide-react";
 import { checkHealth } from "../../services/contractService";
 import { Logo } from "../common/Logo";
+import { StatusToast } from "../common/StatusToast";
 
 interface AppLayoutProps {
   children: ReactNode;
@@ -15,20 +16,24 @@ export function AppLayout({ children, title, actions, fullWidth = false }: AppLa
   const location = useLocation();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [backendStatus, setBackendStatus] = useState<"checking" | "online" | "offline">("checking");
+  const [healthError, setHealthError] = useState<Error | null>(null);
+
+  const checkBackend = useCallback(async () => {
+    try {
+      await checkHealth();
+      setBackendStatus("online");
+      setHealthError(null);
+    } catch (error) {
+      setBackendStatus("offline");
+      setHealthError(error instanceof Error ? error : new Error("Unable to reach the backend."));
+    }
+  }, []);
 
   useEffect(() => {
-    let active = true;
-    checkHealth()
-      .then(() => {
-        if (active) setBackendStatus("online");
-      })
-      .catch(() => {
-        if (active) setBackendStatus("offline");
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+    void checkBackend();
+    const timer = window.setInterval(() => void checkBackend(), 30000);
+    return () => window.clearInterval(timer);
+  }, [checkBackend]);
 
   const navItems = [
     { to: "/dashboard", label: "Contracts", icon: LayoutGrid },
@@ -138,6 +143,16 @@ export function AppLayout({ children, title, actions, fullWidth = false }: AppLa
         )}
 
         <main className={fullWidth ? "flex-1" : "mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6"}>
+          {backendStatus === "offline" && healthError && (
+            <div className="mb-4">
+              <StatusToast
+                error={healthError}
+                title="Backend unavailable"
+                onRetry={checkBackend}
+                retryLabel="Check again"
+              />
+            </div>
+          )}
           {children}
         </main>
       </div>

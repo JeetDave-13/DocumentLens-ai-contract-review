@@ -1,14 +1,16 @@
 import { useState, type FormEvent } from "react";
-import { AlertCircle, ArrowUp, BookOpen, Loader2, ShieldAlert } from "lucide-react";
+import { ArrowUp, BookOpen, Loader2, ShieldAlert } from "lucide-react";
 import type { Citation, QAHistoryItem } from "../../types/contract";
-import { formatDateTime } from "../../utils/format";
+import { formatDateTime, normalizeTextForDisplay } from "../../utils/format";
 import { StatusText } from "../common/StatusText";
+import { StatusToast } from "../common/StatusToast";
 
 interface QaPanelProps {
   history: QAHistoryItem[];
   loadingHistory: boolean;
   submitting: boolean;
-  error: string | null;
+  error: Error | null;
+  developerView: boolean;
   onAsk: (question: string) => Promise<void>;
   onSelectCitation: (citation: Citation) => void;
 }
@@ -18,11 +20,23 @@ export function QaPanel({
   loadingHistory,
   submitting,
   error,
+  developerView,
   onAsk,
   onSelectCitation,
 }: QaPanelProps) {
   const [question, setQuestion] = useState("");
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [retryQuestion, setRetryQuestion] = useState<string | null>(null);
+
+  const retryAsk = async () => {
+    if (!retryQuestion) return;
+    try {
+      await onAsk(retryQuestion);
+      setRetryQuestion(null);
+    } catch {
+      setRetryQuestion(retryQuestion);
+    }
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -36,8 +50,13 @@ export function QaPanel({
       return;
     }
     setValidationError(null);
-    await onAsk(trimmed);
-    setQuestion("");
+    try {
+      await onAsk(trimmed);
+      setQuestion("");
+      setRetryQuestion(null);
+    } catch {
+      setRetryQuestion(trimmed);
+    }
   };
 
   return (
@@ -120,9 +139,11 @@ export function QaPanel({
                               <BookOpen className="h-3 w-3" />
                               Page {cit.page_number}
                             </span>
-                            <span className="font-mono">{cit.chunk_id}</span>
+                            {developerView && <span className="font-mono">{cit.chunk_id}</span>}
                           </div>
-                          <p className="mt-1 text-xs italic text-ink">"{cit.quote}"</p>
+                          <p className="mt-1 whitespace-pre-line text-xs italic text-ink">
+                            "{normalizeTextForDisplay(cit.quote).text}"
+                          </p>
                         </button>
                       ))}
                     </div>
@@ -140,9 +161,9 @@ export function QaPanel({
                       >
                         {item.grounded ? "Passed" : "Unverified"}
                       </StatusText>
-                      {" · Attempts: "}{item.attempts}
+                      {developerView && ` · Attempts: ${item.attempts}`}
                     </span>
-                    {item.token_usage?.total_tokens > 0 && (
+                    {developerView && item.token_usage?.total_tokens > 0 && (
                       <span>{item.token_usage.total_tokens} tokens</span>
                     )}
                   </div>
@@ -153,10 +174,11 @@ export function QaPanel({
         )}
 
         {error && (
-          <div className="flex items-start gap-2 p-1 text-xs text-muted" role="alert">
-            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span>{error}</span>
-          </div>
+          <StatusToast
+            error={error}
+            onRetry={retryQuestion ? retryAsk : undefined}
+            retryLabel="Retry question"
+          />
         )}
       </div>
 

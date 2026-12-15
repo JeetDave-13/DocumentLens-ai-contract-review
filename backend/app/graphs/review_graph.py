@@ -202,6 +202,7 @@ def assemble_report(state: ReviewState) -> dict:
         generated_at=datetime.now(timezone.utc).isoformat(),
         clauses=[ExtractedClause(**c) for c in state["clauses"]],
         risk_flags=[RiskFlag(**f) for f in state["risk_flags"]],
+        any_clause_found=any(clause["found"] for clause in state["clauses"]),
         warnings=state.get("warnings", []),
     )
     return {"report": report.model_dump(mode="json"), "status": "done"}

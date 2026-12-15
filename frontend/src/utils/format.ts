@@ -11,6 +11,110 @@ const CLAUSE_LABELS: Record<string, string> = {
   renewal_expiration: "Renewal and Expiration",
 };
 
+const SECTION_HEADINGS = [
+  "Confidential Information",
+  "Return of Materials",
+  "Limitation of Liability",
+  "Renewal and Expiration",
+  "Entire Agreement",
+  "Governing Law",
+  "Ownership of Work",
+  "Confidentiality",
+  "Indemnification",
+  "Termination",
+  "Obligations",
+  "Exclusions",
+  "Assignment",
+  "Definitions",
+  "Services",
+  "Payment",
+  "Notices",
+  "Remedies",
+  "No License",
+  "Liability Cap",
+  "Payment Terms",
+  "Late Fees",
+  "Term",
+];
+const SECTION_HEADING_PATTERN = new RegExp(
+  `\\b\\d+(?:\\.\\d+)*[.)]?\\s+(?:${SECTION_HEADINGS
+    .map((heading) => heading.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("|")})(?:[.:])?(?=\\s|$)`,
+  "gi"
+);
+
+export interface DisplayText {
+  text: string;
+  sourceOffsets: number[];
+}
+
+export function normalizeTextForDisplay(value: string): DisplayText {
+  let collapsed = "";
+  const collapsedOffsets: number[] = [];
+  let previousWasSpace = true;
+
+  for (let index = 0; index < value.length; index += 1) {
+    const character = value[index];
+    if (/\s/.test(character)) {
+      if (!previousWasSpace) {
+        collapsed += " ";
+        collapsedOffsets.push(index);
+      }
+      previousWasSpace = true;
+      continue;
+    }
+    collapsed += character;
+    collapsedOffsets.push(index);
+    previousWasSpace = false;
+  }
+
+  if (collapsed.endsWith(" ")) {
+    collapsed = collapsed.slice(0, -1);
+    collapsedOffsets.pop();
+  }
+
+  let text = "";
+  const sourceOffsets: number[] = [];
+  let cursor = 0;
+  const appendRange = (start: number, end: number) => {
+    text += collapsed.slice(start, end);
+    sourceOffsets.push(...collapsedOffsets.slice(start, end));
+  };
+  const appendNewline = (sourceOffset: number) => {
+    text += "\n";
+    sourceOffsets.push(sourceOffset);
+  };
+
+  for (const match of collapsed.matchAll(SECTION_HEADING_PATTERN)) {
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
+    if (start < cursor) continue;
+
+    appendRange(cursor, start);
+    if (text.endsWith(" ")) {
+      text = text.slice(0, -1);
+      sourceOffsets.pop();
+    }
+    if (text && !text.endsWith("\n")) {
+      appendNewline(collapsedOffsets[start]);
+    }
+    appendRange(start, end);
+    appendNewline(collapsedOffsets[end - 1]);
+    cursor = end + (collapsed[end] === " " ? 1 : 0);
+  }
+  appendRange(cursor, collapsed.length);
+
+  return { text, sourceOffsets };
+}
+
+export function formatCount(count: number, singular: string, plural = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
+export function formatPageChunkCounts(pageCount: number, chunkCount: number): string {
+  return `${formatCount(pageCount, "page")}, ${formatCount(chunkCount, "chunk")}`;
+}
+
 export function formatClauseTitle(clauseType: string): string {
   if (CLAUSE_LABELS[clauseType]) {
     return CLAUSE_LABELS[clauseType];

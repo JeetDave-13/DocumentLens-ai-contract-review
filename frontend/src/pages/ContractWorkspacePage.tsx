@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import {
-  AlertCircle,
   ArrowUpRight,
   FileText,
   Loader2,
@@ -10,6 +9,7 @@ import {
 } from "lucide-react";
 import { QaPanel } from "../components/chat/QaPanel";
 import { ClauseStatusText, SeverityText } from "../components/common/StatusText";
+import { StatusToast } from "../components/common/StatusToast";
 import { DocumentViewer } from "../components/document-viewer/DocumentViewer";
 import { AppLayout } from "../components/layout/AppLayout";
 import {
@@ -30,6 +30,7 @@ import type {
 import {
   formatClauseTitle,
   formatDate,
+  formatPageChunkCounts,
   getClauseAssessmentStatus,
 } from "../utils/format";
 
@@ -39,16 +40,16 @@ export function ContractWorkspacePage() {
 
   const [contract, setContract] = useState<ContractDetail | null>(null);
   const [loadingContract, setLoadingContract] = useState(true);
-  const [contractError, setContractError] = useState<string | null>(null);
+  const [contractError, setContractError] = useState<Error | null>(null);
 
   const [history, setHistory] = useState<QAHistoryItem[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [asking, setAsking] = useState(false);
-  const [askError, setAskError] = useState<string | null>(null);
+  const [askError, setAskError] = useState<Error | null>(null);
 
   const [review, setReview] = useState<ReviewReport | null>(null);
   const [runningReview, setRunningReview] = useState(false);
-  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [reviewError, setReviewError] = useState<Error | null>(null);
 
   // Viewer state
   const [currentPage, setCurrentPage] = useState(1);
@@ -59,6 +60,7 @@ export function ContractWorkspacePage() {
   // Tabs
   const [rightTab, setRightTab] = useState<"qa" | "clauses" | "risks">("qa");
   const [mobilePanel, setMobilePanel] = useState<"document" | "nav" | "assistant">("document");
+  const [developerView, setDeveloperView] = useState(false);
 
   // Apply optional navigation state from ReviewPage
   useEffect(() => {
@@ -87,7 +89,7 @@ export function ContractWorkspacePage() {
       })
       .catch((err) => {
         if (!active) return;
-        setContractError(err instanceof Error ? err.message : "Failed to load contract.");
+        setContractError(err instanceof Error ? err : new Error("Failed to load contract."));
       })
       .finally(() => {
         if (active) setLoadingContract(false);
@@ -137,7 +139,9 @@ export function ContractWorkspacePage() {
         };
         setHistory((prev) => [...prev, item]);
       } catch (err) {
-        setAskError(err instanceof Error ? err.message : "Failed to process question.");
+        const requestError = err instanceof Error ? err : new Error("Failed to process question.");
+        setAskError(requestError);
+        throw requestError;
       } finally {
         setAsking(false);
       }
@@ -152,7 +156,7 @@ export function ContractWorkspacePage() {
       const report = await runReview(contractId);
       setReview(report);
     } catch (err) {
-      setReviewError(err instanceof Error ? err.message : "Review failed.");
+      setReviewError(err instanceof Error ? err : new Error("Review failed."));
     } finally {
       setRunningReview(false);
     }
@@ -201,12 +205,12 @@ export function ContractWorkspacePage() {
   if (contractError || !contract) {
     return (
       <AppLayout title="Contract Workspace">
-        <div className="p-2 text-sm text-muted" role="alert">
-          <div className="flex items-center gap-2 font-medium">
-            <AlertCircle className="h-4 w-4" />
-            Unable to open contract
-          </div>
-          <p className="mt-1 text-xs">{contractError || "Contract not found."}</p>
+        <div className="space-y-3">
+          <StatusToast
+            error={contractError || new Error("Contract not found.")}
+            title="Unable to open contract"
+            onRetry={() => window.location.reload()}
+          />
           <div className="mt-4">
             <Link to="/dashboard" className="btn-secondary text-xs">
               Return to contracts
@@ -218,6 +222,34 @@ export function ContractWorkspacePage() {
   }
 
   const pages = Array.from({ length: contract.num_pages }, (_, i) => i + 1);
+  const missingClauseNotices = review?.risk_flags.filter((flag) => flag.risk_name === "Clause not found") ?? [];
+  const riskFindings = review?.risk_flags.filter((flag) => flag.risk_name !== "Clause not found") ?? [];
+
+  const renderRiskFlag = (flag: RiskFlag) => (
+    <div
+      key={`${flag.clause_type}-${flag.risk_name}`}
+      className="rounded-[4px] border border-hairline bg-white p-3 transition-colors duration-150 hover:bg-surface/50"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <SeverityText
+          severity={flag.severity}
+          reason={`${flag.severity.toLowerCase() === "info" ? "Missing-clause notice" : "Finding severity"}: ${flag.explanation}`}
+        />
+        {flag.page_number !== null && (
+          <button
+            type="button"
+            onClick={() => handleSelectFlag(flag)}
+            className="inline-flex items-center gap-1 text-[11px] font-medium text-ink hover:underline"
+          >
+            Page {flag.page_number}
+            <ArrowUpRight className="h-3 w-3" />
+          </button>
+        )}
+      </div>
+      <h4 className="mt-2 text-xs font-medium text-ink">{flag.risk_name}</h4>
+      <p className="mt-1 text-xs leading-relaxed text-muted">{flag.explanation}</p>
+    </div>
+  );
 
   return (
     <AppLayout
@@ -251,7 +283,7 @@ export function ContractWorkspacePage() {
       }
     >
       {/* Mobile/Tablet panel switcher */}
-      <div className="flex border-b border-hairline bg-white lg:hidden">
+      <div className="flex border-b border-hairline bg-white xl:hidden">
         {(
           [
             ["document", "Document"],
@@ -275,11 +307,11 @@ export function ContractWorkspacePage() {
       </div>
 
       {/* Three-panel desktop workspace: Document is always the widest center panel */}
-      <div className="grid h-[calc(100vh-3.5rem)] grid-cols-1 lg:grid-cols-[230px_minmax(0,1fr)_360px] xl:grid-cols-[250px_minmax(0,1fr)_400px]">
+      <div className="grid h-[calc(100vh-3.5rem)] grid-cols-1 xl:grid-cols-[200px_minmax(0,1fr)_320px] 2xl:grid-cols-[250px_minmax(0,1fr)_400px]">
         {/* Left panel: Document navigation */}
         <aside
           className={`flex-col overflow-y-auto border-r border-hairline bg-white p-4 ${
-            mobilePanel === "nav" ? "flex" : "hidden lg:flex"
+            mobilePanel === "nav" ? "flex" : "hidden xl:flex"
           }`}
         >
           <div className="border-b border-hairline pb-4">
@@ -292,18 +324,20 @@ export function ContractWorkspacePage() {
                 <p className="mt-0.5 text-[11px] text-muted">
                   Uploaded {formatDate(contract.created_at)}
                 </p>
+                <p className="mt-1 text-[11px] text-muted">
+                  {formatPageChunkCounts(contract.num_pages, contract.num_chunks)}
+                </p>
               </div>
             </div>
-            <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] text-muted">
-              <div className="rounded-[4px] border border-hairline bg-surface px-2 py-1.5">
-                <span className="block text-ink">{contract.num_pages}</span>
-                Pages
-              </div>
-              <div className="rounded-[4px] border border-hairline bg-surface px-2 py-1.5">
-                <span className="block text-ink">{contract.num_chunks}</span>
-                Chunks
-              </div>
-            </div>
+            <label className="mt-3 inline-flex items-center gap-2 text-xs text-muted">
+              <input
+                type="checkbox"
+                checked={developerView}
+                onChange={(event) => setDeveloperView(event.target.checked)}
+                className="h-3.5 w-3.5 accent-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+              />
+              Developer view
+            </label>
           </div>
 
           {/* Page navigation */}
@@ -380,7 +414,7 @@ export function ContractWorkspacePage() {
         {/* Center panel: Primary Document Viewer */}
         <section
           className={`min-w-0 overflow-hidden ${
-            mobilePanel === "document" ? "block h-full" : "hidden lg:block"
+            mobilePanel === "document" ? "block h-full" : "hidden xl:block"
           }`}
         >
           <DocumentViewer
@@ -393,6 +427,7 @@ export function ContractWorkspacePage() {
             onZoomChange={setZoom}
             highlightChunkId={highlightChunkId}
             highlightQuote={highlightQuote}
+            developerView={developerView}
             onClearHighlight={() => {
               setHighlightChunkId(null);
               setHighlightQuote(null);
@@ -403,7 +438,7 @@ export function ContractWorkspacePage() {
         {/* Right panel: AI Assistant, Clauses & Risks */}
         <aside
           className={`flex-col overflow-hidden border-l border-hairline bg-white ${
-            mobilePanel === "assistant" ? "flex h-full" : "hidden lg:flex"
+            mobilePanel === "assistant" ? "flex h-full" : "hidden xl:flex"
           }`}
         >
           <div className="flex border-b border-hairline bg-surface px-2 pt-2">
@@ -411,7 +446,7 @@ export function ContractWorkspacePage() {
               [
                 ["qa", "Q&A"],
                 ["clauses", `Clauses${review ? ` (${review.clauses.filter((c) => c.found).length})` : ""}`],
-                ["risks", `Risks${review ? ` (${review.risk_flags.length})` : ""}`],
+                ["risks", `Notices & findings${review ? ` (${review.risk_flags.length})` : ""}`],
               ] as const
             ).map(([key, label]) => (
               <button
@@ -436,6 +471,7 @@ export function ContractWorkspacePage() {
                 loadingHistory={loadingHistory}
                 submitting={asking}
                 error={askError}
+                developerView={developerView}
                 onAsk={handleAsk}
                 onSelectCitation={handleSelectCitation}
               />
@@ -444,9 +480,7 @@ export function ContractWorkspacePage() {
             {rightTab === "clauses" && (
               <div className="h-full space-y-3 overflow-y-auto p-4">
                 {reviewError && (
-                  <div className="p-1 text-xs text-muted" role="alert">
-                    {reviewError}
-                  </div>
+                  <StatusToast error={reviewError} title="Review failed" onRetry={handleRunReview} />
                 )}
                 {!review ? (
                   <div className="rounded-[4px] border border-hairline bg-surface p-4 text-xs text-muted">
@@ -512,9 +546,7 @@ export function ContractWorkspacePage() {
             {rightTab === "risks" && (
               <div className="h-full space-y-3 overflow-y-auto p-4">
                 {reviewError && (
-                  <div className="p-1 text-xs text-muted" role="alert">
-                    {reviewError}
-                  </div>
+                  <StatusToast error={reviewError} title="Review failed" onRetry={handleRunReview} />
                 )}
                 {!review ? (
                   <div className="rounded-[4px] border border-hairline bg-surface p-4 text-xs text-muted">
@@ -534,36 +566,25 @@ export function ContractWorkspacePage() {
                   </div>
                 ) : review.risk_flags.length === 0 ? (
                   <div className="p-2 text-xs text-muted" role="status">
-                    No risk flags triggered under the configured rubric.
+                    {review.any_clause_found
+                      ? "No issues found under the configured rubric."
+                      : "Could not assess this document because no clauses were found."}
                   </div>
                 ) : (
-                  review.risk_flags.map((flag, idx) => (
-                    <div
-                      key={`${flag.clause_type}-${idx}`}
-                      className="rounded-[4px] border border-hairline bg-white p-3 transition-colors duration-150 hover:bg-surface/50"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <SeverityText
-                          severity={flag.severity}
-                          reason={`${flag.severity === "info" ? "Missing-clause notice" : "Finding severity"}: ${flag.explanation}`}
-                        />
-                        {flag.page_number !== null && (
-                          <button
-                            type="button"
-                            onClick={() => handleSelectFlag(flag)}
-                            className="inline-flex items-center gap-1 text-[11px] font-medium text-ink hover:underline"
-                          >
-                            Page {flag.page_number}
-                            <ArrowUpRight className="h-3 w-3" />
-                          </button>
-                        )}
-                      </div>
-                      <h3 className="mt-2 text-xs font-medium text-ink">{flag.risk_name}</h3>
-                      <p className="mt-1 text-xs leading-relaxed text-muted">
-                        {flag.explanation}
-                      </p>
-                    </div>
-                  ))
+                  <div className="space-y-4">
+                    {missingClauseNotices.length > 0 && (
+                      <section className="space-y-2">
+                        <h3 className="text-xs font-medium text-ink">Missing-clause notices</h3>
+                        {missingClauseNotices.map(renderRiskFlag)}
+                      </section>
+                    )}
+                    {riskFindings.length > 0 && (
+                      <section className="space-y-2">
+                        <h3 className="text-xs font-medium text-ink">Risk findings</h3>
+                        {riskFindings.map(renderRiskFlag)}
+                      </section>
+                    )}
+                  </div>
                 )}
               </div>
             )}

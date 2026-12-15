@@ -51,6 +51,7 @@ def test_review_extracts_all_categories_in_parallel(monkeypatch, contract_id):
     assert clauses["termination"]["page_number"] == 2
     assert clauses["liability_cap"]["found"] is True
     assert clauses["non_compete"]["found"] is False  # not in this contract
+    assert state["report"]["any_clause_found"] is True
 
 
 def test_invalid_extraction_is_retried_once(monkeypatch, contract_id):
@@ -83,6 +84,7 @@ def test_llm_outage_is_reported_not_hidden(monkeypatch, contract_id):
     state = review_graph.run_review(contract_id)
     assert state["status"] == "done"
     assert state["report"]["warnings"]  # the user can see extraction failed
+    assert state["report"]["any_clause_found"] is False
     # a failed extraction must NOT be reported as a "clause not found" risk
     assert not any(f["risk_name"] == "Clause not found" for f in state["report"]["risk_flags"])
 
@@ -141,6 +143,7 @@ def test_review_endpoints(monkeypatch, contract_id):
     monkeypatch.setattr(review_graph, "ask_structured", fake)
     posted = client.post(f"/contracts/{contract_id}/review")
     assert posted.status_code == 200
+    assert posted.json()["any_clause_found"] is True
     saved = client.get(f"/contracts/{contract_id}/review")
     assert saved.status_code == 200
     assert saved.json()["clauses"] == posted.json()["clauses"]

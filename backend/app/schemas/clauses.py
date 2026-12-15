@@ -52,6 +52,7 @@ class ReviewReport(BaseModel):
     generated_at: str
     clauses: list[ExtractedClause]
     risk_flags: list[RiskFlag]
+    any_clause_found: bool = False
     warnings: list[str] = []
     token_usage: TokenUsage = Field(default_factory=TokenUsage)
     disclaimer: str = DISCLAIMER
